@@ -1,0 +1,125 @@
+import { useQuery } from '@tanstack/react-query'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Plus } from 'lucide-react'
+import { listRepairOrders } from '@/shared/api/workshopApi'
+import { useCustomerVehicleMaps } from '@/shared/hooks/useCustomerVehicleMaps'
+import { PageHeader } from '@/shared/components/ui/PageHeader'
+import { Button } from '@/shared/components/ui/Button'
+import { Input } from '@/shared/components/ui/Input'
+import { Badge } from '@/shared/components/ui/Badge'
+import { StatusBadge } from '@/shared/components/StatusBadge'
+import { PAYMENT_TYPE_LABELS } from '@/shared/types'
+import { calcLinesTotal, formatCurrency, fullName } from '@/shared/utils/format'
+import { useState } from 'react'
+
+export function RepairOrdersPage() {
+  const [params] = useSearchParams()
+  const [q, setQ] = useState(params.get('q') ?? '')
+  const { data: rows = [], isLoading } = useQuery({
+    queryKey: ['repair-orders', q],
+    queryFn: () => listRepairOrders(q),
+  })
+  const { getCustomer, getVehicle } = useCustomerVehicleMaps()
+
+  return (
+    <div>
+      <PageHeader
+        title="Repair Orders"
+        subtitle="Search by RO, chassis, plate, customer name or mobile. Track status from Not Started → Delivered."
+        actions={
+          <Link to="/repair-orders/new">
+            <Button>
+              <Plus className="h-4 w-4" />
+              New repair order
+            </Button>
+          </Link>
+        }
+      />
+
+      <div className="mb-4 max-w-md">
+        <Input
+          placeholder="RO / chassis / plate / customer / mobile"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+      </div>
+
+      <div className="overflow-x-auto rounded-lg border border-steel-200 bg-white">
+        <table className="min-w-full text-left text-sm">
+          <thead className="bg-steel-50 text-xs tracking-wide text-steel-500 uppercase">
+            <tr>
+              <th className="px-4 py-3 font-medium">Job card</th>
+              <th className="px-4 py-3 font-medium">Customer / Vehicle</th>
+              <th className="px-4 py-3 font-medium">Payment</th>
+              <th className="px-4 py-3 font-medium">Status</th>
+              <th className="px-4 py-3 font-medium">Complete</th>
+              <th className="px-4 py-3 font-medium">Total</th>
+              <th className="px-4 py-3 font-medium">Creator</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-steel-100">
+            {isLoading && (
+              <tr>
+                <td colSpan={7} className="px-4 py-8 text-steel-500">
+                  Loading…
+                </td>
+              </tr>
+            )}
+            {!isLoading && rows.length === 0 && (
+              <tr>
+                <td colSpan={7} className="px-4 py-8 text-steel-500">
+                  No repair orders match your search.
+                </td>
+              </tr>
+            )}
+            {rows.map((ro) => {
+              const c = getCustomer(ro.customerId)
+              const v = getVehicle(ro.vehicleId)
+              const { total } = calcLinesTotal(ro.laborLines, ro.partLines, ro.discountPercent)
+              return (
+                <tr key={ro.id} className="hover:bg-steel-50/70">
+                  <td className="px-4 py-3">
+                    <Link
+                      to={`/repair-orders/${ro.id}`}
+                      className="font-mono text-xs font-semibold text-steel-900 hover:underline"
+                    >
+                      {ro.roNumber}
+                    </Link>
+                    {ro.customerWaiting && (
+                      <div className="mt-1">
+                        <Badge tone="orange">Customer waiting</Badge>
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    <p>{c ? fullName(c.firstName, c.secondName) : '—'}</p>
+                    <p className="text-xs text-steel-500">
+                      {v?.plateNumber} · {v?.manufacturer} {v?.model}
+                    </p>
+                  </td>
+                  <td className="px-4 py-3">{PAYMENT_TYPE_LABELS[ro.paymentType]}</td>
+                  <td className="px-4 py-3">
+                    <StatusBadge status={ro.status} />
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <div className="h-1.5 w-16 overflow-hidden rounded-full bg-steel-100">
+                        <div
+                          className="h-full bg-steel-600"
+                          style={{ width: `${ro.percentComplete}%` }}
+                        />
+                      </div>
+                      <span className="text-xs text-steel-500">{ro.percentComplete}%</span>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 font-medium">{formatCurrency(total)}</td>
+                  <td className="px-4 py-3 text-steel-500">{ro.creatorName}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}

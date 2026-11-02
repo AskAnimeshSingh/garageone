@@ -1,0 +1,826 @@
+Workshop Management System
+Objective
+Build a unified digital platform to manage the full Auto garage workshop — from Pre services
+till post services.
+5 Modules:
+1-operation Module 2-Spare parts and purchasing module 3-Accounting Module 4-Human
+Resource Module 5-CRM and marketing Module
+System Highlights
+• The system shall be designed to handle the expected number of users, vehicles, and
+concurrent sessions without performance degradation.Appropriate caching mechanisms
+shall be implemented to improve data retrieval speed.
+• The system shall use a robust database with proper backup, sharding/partitioning, and
+disaster recovery mechanisms.File storage for images and documents shall be cloud-
+based or secured storage with scalability.
+• The system shall be delivered as a web applicationand two mobile applications for
+Android and iOS.
+• Mobile applications shall support offline functionality with automatic synchronization
+when connectivity is restored.
+• The system shall be fully customized to the client’s requirements, including tailored
+workflows, features, branding, and user interfaces across web, web panel, and mobile
+applications, ensuring scalability, maintainability, and future compatibility.
+• The system shall implement industry-standard data protection measures, including
+encryption of sensitive data at rest and in transit
+• The system shall implement industry-standard data protection, including encryption of
+data at rest and in transit, secure coding practices, and compliance with applicable data
+privacy regulations. All access to sensitive data shall be auditable, with regular backups,
+vulnerability assessments, and adherence to best practices in architecture, modularity,
+and maintainability.
+• All platforms shall support push notifications, real-time updates, and secure
+authentication mechanisms.
+• The system shall be responsive and fully compatible with desktop browsers, tablets, and
+smartphones, ensuring usability for all user roles (administrators, technicians, and
+customers).
+• The system shall implement role-based access control (RBAC), defining permissions and
+access levels based on user roles.
+
+-- 1 of 26 --
+
+• The system shall support transactions, invoices, payments, and reporting in multiple
+currencies.
+• The Software shall operate as a multi-plan Garage Management System offering flexible
+subscription packages, allowing configurable features, usage limits, and pricing tiers
+based on the selected subscription plan.
+• The Software shall support multi-location operations, allowing a single workshop to
+manage multiple locations, with centralized data management ensuring unified
+reporting, administration, and real-time data synchronization across all locations.
+• The Software shall implement a multi-tenancy system enabling multiple independent
+tenants to operate within the same application environment, with strict data
+isolation(tenant-level admin cannot see other tenant data.) security, and configurable
+settings for each tenant.
+• The Software shall be designed and implemented in accordance with the principle of
+separation of concerns, ensuring that presentation, business logic, and data access
+components are clearly separated and independently maintainable
+• The Software shall implement modular API versioning, ensuring that each API version is
+independently maintained and backward compatible, allowing enhancements or
+modifications without disrupting existing integrations.
+• Mobile applications shall support offline functionality for technicians, with automatic
+data synchronization when the device is online.
+• All sensitive data shall be encrypted at rest and in transit using industry-standard
+protocols
+Role-based access control with fine-grained permissions shall be implemented.
+Two-factor authentication (2FA) shall be available for administrators and technicians.
+Complete audit logs for sensitive actions shall be maintained.
+• The system shall support integration with third-party services (payment gateways,
+accounting software, messaging APIs).
+APIs shall be versioned, backward-compatible, and provide rate-limiting and
+deprecation strategies.
+Support for webhooks or event-driven architecture for external integrations.
+• Comprehensive unit, integration, and end-to-end (E2E) testing shall be performed.
+Continuous Integration/Continuous Deployment (CI/CD) pipelines shall be implemented
+for automated testing and deployment.
+Mobile apps shall have automated build and release management for Android and iOS
+platforms.
+• Application performance monitoring (APM) tools shall be implemented.
+Error logging, alerting, and database health monitoring shall be in place.
+System shall support automated scaling and high availability.
+• The system shall support multi-language functionality(English,Arabic) with proper locale
+management, including date, time, number, and currency formats.
+• Real-time updates for job status, inventory changes, and alerts shall be implemented
+using WebSockets or similar technologies.
+Push notifications shall be supported on mobile platforms.
+
+-- 2 of 26 --
+
+• The system shall be deployable on cloud infrastructure with load balancing and high
+availability.
+Deployment shall follow best practices for security, reliability, and scalability.
+• The system shall allow updates to be deployed independently across platforms while
+maintaining data consistency and backward compatibility.
+The Framework and Technology:
+Backend:Node.js
+Admin/sup admin:React.js
+Apps: React Native
+Database : PostgreSQL
+Modules:
+A. Repair Order & operation Module
+Purpose: Create repair order (RO), technician assignment,Parts assignment,closure and post
+service review.
+Main features:
+1.Create customer profile and vehicle details and join them
+1.1 As user wants to create customer details,every customer has customer number,
+First name,second name,mobile number,whatsapp number(click mark if the same
+number),email.
+1.2 And create vehicle details:
+Chassis (Should be 17 (letter,number)),plate number ,manufacture (should contain all
+manufacturers in drop list),model (should include all models for the manufacturer in drop
+list),year of model,registration date
+1.3 Wants to join them
+Should accept any customer has more that 1 car
+2.Create booking
+There are 2 ways:
+
+-- 3 of 26 --
+
+2.1 As a User i wants to create booking by searching any of customer or vehicle details and
+create booking number.
+After confirming customer appointment
+Select the day,time,advisor name
+2-As customer,wants to use barcode wants to navigate to the booking system by using the
+mobile app,select the date.time,enter my details and the system should generate booking no
+3. Convert Booking to repair order
+As user wants to create booking and convert the booking to repair order after confirm the
+customer inside the workshop
+4. Create repair order
+As user wants create repair order for walk in customer and select
+either(cash,credit,internal,service contract,workshop,back job),enter customer or vehicle
+details type and add line for labor and line for parts by mentioning the part number or part
+name,enter the discount percentage
+Job card should mention the creator name
+Job card should mention if the customer is waiting mark
+4.vehicle history checking
+As user wants to see all previous job cards,invoiced,validation for service contracts
+As customer wants to see the same also by using the mobile app
+5.Create estimation:
+As user wants to create estimation by entering customer or vehicle details,and adding line for
+labor,line for parts,enter discount and convert to repair order after share to customer
+(whatsapp,email,sms) to approve with electronic customer signatures or self approve from the
+user
+Should mention who create the estimation
+6.Create inspection report
+As user wants to fill inspection report and share it to customer,inspection report should include
+3 levels(Required replace,Replace on next time,good condition),and should be able to attached
+video,photos,comments,with electronic customer signatures
+User should add customer complains
+7.Create service contract code
+As user wants to create a service packages(customer will pay one amount for many
+services),wants to do all routine services without any variation on payment ,should be limited
+for number of services or time duration or Km validation
+7. Create service package
+
+-- 4 of 26 --
+
+As user wants to create many customized service package code ,should include parts,labor and
+discount,consumables,and price
+- Instant electronic customer signature, either on-site or remotely via a direct link and share
+estimation as well
+As user want to send estimation and approval message to customer,and should approved,deny
+the estimation,and assigned th RO remotely
+8.Receipt creation after received the payment
+As user i should receive my receipt via whatsapp,email,sms or print as paper,and can pay
+upfront payment as partial payment with possibility for voucher or receipt
+9.Create gate pass for a vehicles
+As user wants to print gate pass to release my vehicle,gate pass should contain main
+vehicle/customer data.
+Should mention who issue the gate pass
+10.Service reminder
+As user wants to receive a 1 service reminder after my current service done
+Service reminder based on number of months
+11.Wip popup
+As a user wants to see a popup for my unfinished repair order(waiting for parts,uncomplete
+repair) while opening repair order for the same vehicle
+12.Create & track Repair Orders (RO) per customer / vehicle / asset
+Search by repair order,chassis,vehicle plate number,customer name,customer mobile number
+and create estimation,new repair order based on outcome of the search
+13.Technician assignment,Technician start and end time ,either from Admin account
+,Technician mobile app by login to their account
+As user wants to assign a technician ,start the work, finish the work or clockin,clockout by using
+controller,technician account and calculate productivity,efficiency for each technician
+By see the technician calendar,i can see technician whose working on specific job card,and
+whose who are idle
+14.Repair order history
+There is 2 ways:
+
+-- 5 of 26 --
+
+1-As a user wants to see all the service history for any vehicle by entering vehicle or customer
+details
+2-As customer wants to navigate to my vehicle history(should be verification method to identify
+the correct customer),i can see my parts parts fixed ,invoices,my next routine service
+15.Job card status
+Every job cards has a unique below status:
+Not start (no any mechanic start yet),ongoing,waiting for parts,waiting for approval,ready for
+delivery,delivered
+16.Reports
+As a user wants the below reports:
+1-For job card status:Not start (no any mechanic start yet),ongoing,waiting for parts,waiting for
+approval,job done,delivered
+2-For service adviser report for No of WIP,No of all job cards, sales compare to their target and
+how much the variation,upsellings per items(tyres,engine flushing,...),Number of ejected
+estimates
+3-For vehicles which has opened job card in specific period
+4-For Technicians:include:
+Productivity,efficiency,all job cards,back jobs
+5-for sales:either per each service adviser
+6-For customer History Report:include:
+Previous repairs,Total spending and profits,repeat issues,his evaluation and complains(in NPS
+report).all job cards,invoices,all estimations with the status(approved,rejected)
+7-for spare parts:include:
+Parts requested,Parts received,Parts pending
+8-For Controller or Foreman,include:
+Work In Progress (WIP) Report,All open jobs,Job aging (how long open),productivity and
+efficiency for technicians,Utilization rate,Idle technicians,workshop idle rate
+9-For Managers,owners:include:Total sales,Labor revenue,Parts revenue,Gross profit per
+job,Profit margin %,sales per service advisor,service advisor up sellings,service advisors
+
+-- 6 of 26 --
+
+KPIs,Parts margin,labor margin,Unpaid invoices,Cash flow summary,Revenue per branch,Top
+performing branch and Low performing branch
+17. Workflow dashboard
+As user wants to monitor all vehicles inside workshops and classified under:
+1-vehicles Not start (no any mechanic start yet),ongoing,waiting for parts,waiting for approval,
+2-Mechanics,shows which vehicles are working on it,still ongoing ,not finished yet
+3-Dashboard should show the percentage of complete the tasks
+18. Mechanic availability dashboard
+As user wants monitor all technicians status,specially the free/idle mechanics
+19. Priority tag
+As user wants to tag/make remark inside the repair order shows customer is waiting
+20.Upsell & cross-sell suggestions based on km/months
+21. Mechanic Work Tracking (Garage-Specific)
+•
+Jobs assigned per mechanic
+Labor hours logged per job
+Idle time tracking
+Rework tracking
+Efficiency and productivity
+Vehicle progress percentage monitor
+23.Google review,NPS connected with google review
+As user wants to send feedback report to the customer ask him 4 questions+his notice and
+calculating the NPS score and connected with Google review by rating 5 starts
+24.taking picture for plate number or Barcode should open repair order (all details should filled
+except the mileage km)
+25.AI assistance for any reports creation,booking creation,job card creation,technician
+reports,customer reports,,,etc
+
+-- 7 of 26 --
+
+26. Smart Vehicle Registration
+Scan the vehicle registration card or VIN to automatically fill supported vehicle information
+instead of typing everything manually.
+27.Digital Vehicle Check-In & Handover Record
+Disputes about existing scratches, mileage, fuel or vehicle condition
+28.Duplicate Repair Warning
+When a workshop recommends a repair, GarageOne highlights similar work previously
+recorded for that vehicle, helping the customer ask informed questions
+29.Saved Vehicle Handling Preferences, Save preferences such as “Do not wash vehicle” or “Contact me
+before any road test,” subject to workshop acceptance,add special symbole with customer request
+26.The shortcut
+Should be able to create shortcuts,for example if need to have shortcut for number of vehicles
+which opens by specific service advisor,or vehicles which on washing stage
+Additional features:
+• Job Card creation (manual / automated)
+• Customer & vehicle registration
+• Service request & work order management
+• Technician assignment & workload tracking
+• Job status tracking (Pending, In-Progress, Completed, Delivered)
+• Service timeline & turnaround time monitoring
+• Internal notes & service instructions
+• Service approval from customer (digital approval)
+• Job history & service records
+• Vehicle delivery confirmation
+• Workshop dashboard (live jobs overview)
+• Digital inspection checklist
+• Multi-point vehicle inspection
+• Photo & video upload support
+• Diagnostic fault recording
+• Technician remarks & recommendations
+
+-- 8 of 26 --
+
+• Estimated repair cost generation
+• Customer approval for repairs
+• Inspection reports (PDF / Email / WhatsApp)
+• Pre-service & post-service inspection comparison
+• Inspection history per vehicle
+B. Purchase & parts Inventory Module
+Purpose: Control spare-parts flow, valuation, and availability.
+Main features:
+1. Create spar part item
+As user wants to create/identify the spare parts,by adding the below:
+Part name,part description,part number,purchase price,profit percentage or profit
+amount,selling price,supplier name/number,minimum re-order amount,quantity number
+2 Issue Parts on the repair order
+There is two scenario:
+1-Issued the part direct to the repair order without create on the inventory
+2-If the part has created on the inventory,Must be check the availability first and issue on the
+repair order and create requisition slip,and automatic stock deduction when parts are issued to
+repair order
+3 Sales order and purchase order for purchasings
+Must be create sales order and purchase order
+4 Create supplier profile
+As user wants to create a new supplier profile like( name,type cash or credit,his credit limit)and
+shows cash,or credit account,wants to know the pending amount in accounts receivable
+5 Low-stock alerts and reorder points
+As user wants to receive warning notification show the specific part reached to minimal level
+• Master catalog (SKU, part name, category, cost & price)
+• Multi-location stock management (store, bay, van etc.)
+
+-- 9 of 26 --
+
+• Goods receiving / Purchase Orders
+•
+• FIFO cost tracking & real-time availability
+• Stock adjustments and transfers
+• Purchase return
+• Expenses purchase
+• Return spare part
+• Request for spare part
+• Reports
+Additional features:
+• Spare parts master list
+• Stock in / stock out management
+• Real-time inventory tracking
+• Low stock alerts & reorder notifications
+• Supplier management
+• Purchase order generation
+• Batch & serial number tracking
+• Warehouse / location wise stock
+• Stock valuation reports
+• Spare part usage tracking per job card
+• Damaged / expired stock handling
+• Spare parts billing & invoicing
+• Internal job card spare consumption
+• External counter sales
+• Price management (MRP, discount, tax)
+• GST / VAT / Tax configuration
+• Credit & cash sales
+• Return & replacement handling
+• Profit margin calculation
+• Sales reports & analytics
+C. Accounting Module
+Purpose: Produce accurate financial records from operational data.
+
+-- 10 of 26 --
+
+Main features:
+1. Sales and revenue
+2. Trial balance
+3. Expenses report
+4. Auto-post invoices from ROs (labor + parts)
+5. Payment collection (Cash, Card, Transfer,online payment )
+6. Ledger entries and trial balance report
+7. VAT/Tax calculation and reporting
+8. Purchase invoice posting and inventory valuation
+9. Financial reports: Revenue,profit/loss, balance sheet,cash flow statement,COGS, AR
+aging, Tax summary
+10. Account Payable and receivable report
+11. Payment voucher
+12. Receipt voucher
+13. Ledgers
+14. Job card profit wise
+15. Bank report
+16. Supplier statement
+1. Invoicing & Billing
+Invoice creation from approved job cards
+Manual invoice creation (walk-in sales / parts only)
+Auto-calculation of labor, parts, tax, discounts
+Invoice numbering (configurable format)
+Proforma / draft invoices
+Credit notes & debit notes
+Invoice cancellation with audit trail
+Value
+Accurate billing
+Faster payment collection
+Reduced disputes
+2. Payments & Receipts
+Multiple payment methods
+Partial payments & advance payments
+
+-- 11 of 26 --
+
+Payment allocation to invoices
+Payment receipt generation
+Refund processing
+Payment reconciliation
+3. Chart of Accounts (COA)
+Predefined chart of accounts for garages
+Custom account creation
+Account categories:
+Assets
+Liabilities
+Income
+Expenses
+• Account locking for closed periods
+4. General Ledger (GL)
+Automatic GL posting from:
+Invoices
+Payments
+Purchases
+Expenses
+Manual journal entries
+Reversal entries
+Ledger drill-down to source transaction
+5. Taxes (VAT / GST)
+Configurable tax rates
+Tax applied on labor and parts separately
+
+-- 12 of 26 --
+
+Tax-inclusive & tax-exclusive pricing
+VAT summary reports
+Tax adjustment entries
+Compliance-ready tax reports
+6. Purchases & Supplier Accounting
+Supplier invoices posting
+Purchase order to invoice matching
+Supplier payments
+Outstanding supplier balances
+Supplier statements
+Credit notes from suppliers
+7. Expense Management
+Record operational expenses (rent, utilities, salaries, tools)
+Expense categorization
+Attach receipts
+Recurring expenses
+Approval workflow
+8. Cash & Bank Management
+Cash register / petty cash
+Bank account management
+Cash in / cash out tracking
+Daily cash closing
+Bank reconciliation
+
+-- 13 of 26 --
+
+9. Customer Accounting
+Customer ledger
+Outstanding invoices & aging report
+Credit limits
+Advance balances
+Customer statements
+10. Mechanic & Labor Cost Accounting
+Labor cost allocation per job
+Mechanic commission tracking
+Productivity vs cost reporting
+Payroll export (optional)
+11. Financial Reports
+Core Reports
+Profit & Loss (P&L)
+Balance Sheet
+Cash Flow statement
+Trial Balance
+Operational Reports
+Revenue by service type
+Parts vs labor margin
+Daily sales summary
+Outstanding receivables & payables
+
+-- 14 of 26 --
+
+12. Controls, Audit & Compliance
+Role-based access for accounting actions
+Transaction approval workflows
+Audit logs for all financial changes
+Period closing (month/year lock)
+13. Multi-Garage & SaaS Accounting (Advanced)
+Separate books per garage
+Consolidated financial reporting
+Inter-branch transactions
+Subscription billing for garages
+14. Smart & Advanced Features (Optional)
+Auto-costing of parts (FIFO / Average)
+Margin analysis per job card
+Forecasting & budgeting
+Accounting software integration (QuickBooks, Odoo, Zoho)
+Export to Excel / PDF
+15.E.invocing-ksa
+Additinal features:
+• Sales & service invoicing
+• Purchase & expense tracking
+• Accounts receivable & payable
+• Customer & vendor ledger
+• Tax calculation & compliance
+• Profit & loss statements
+• Balance sheet generation
+• Cash & bank management
+
+-- 15 of 26 --
+
+• Payment modes (Cash, Card, UPI, Online)
+• Financial reports & audits
+D. Human Resource Management System module:
+Purpose:managing employee information, payroll, recruitment, attendance, performance and
+KPIs,training,benefits,leaves and more
+1. Employees Information management
+Epic: Manage complete employee lifecycle
+Key Features:
+Employee profile (name, role, contact,departement,Employment type (Full-time / Part-
+time / Contract),joining date,) & digital records
+Document management (certifications,visa,documents,contracts, IDs)
+Job history & promotions tracking
+Organizational chart
+Employment contracts
+License & visa expiry alerts
+Document renewal reminders
+2. Recruitment & Applicant Tracking (ATS)(Not sure is should be exist )
+Epic: Manage hiring process
+Key Features:
+Job posting management:include
+Create Job Opening (e.g., "Senior Diesel Mechanic")
+Define required skills (Engine repair, diagnostics, etc.)
+Experience level
+Salary range
+Approval by Workshop Manager
+Publish to website / job boards
+-Applicant tracking:include
+Candidate profile
+Skills match
+
+-- 16 of 26 --
+
+Upload certificates and documents
+Interview notes
+Status tracking
+-Resume parsing:
+Name
+Experience (years)
+Technical skills
+Certifications
+Other skills
+-Interview scheduling:
+Interview
+Practical test
+-Offer letter generation
+-Onboarding workflow:
+Add employee to system
+Assign role
+Assign workshop bay
+Issue tools,devices,car,uniform
+Add to attendance system
+3.Onboarding & Offboarding
+Epic: Automate employee entry and exit
+Key Features:
+Onboarding checklist
+Task assignment (IT, HR, manager,...)
+Policy acknowledgments
+Exit interview management
+Clearance workflow
+Offer Accepted
+→ Document Submission
+→ System Setup
+→ Tool & Equipment Assignment
+
+-- 17 of 26 --
+
+→ Safety Training
+→ Active Employee
+1-Onboarding:
+Employee Profile Creation:
+Personal details
+Emergency contact
+Skill set (e.g., engine repair, electrical diagnostics)
+Assigned role (Mechanic, Supervisor)
+-Document Collection:
+ID proof
+Certifications
+Employment contract
+Bank details
+-System Access Setup:
+Login credentials
+Role-based access (e.g., view job cards, update repair status)
+Attendance registration
+-Tool & Asset Assignment:
+Assign workshop location,tools,devices,uniform
+2- Offboarding
+Resignation/Termination
+→ Notice Period
+→ Asset Return
+→ Final Settlement
+→ Access Deactivation
+→ Exit Interview
+→ Archived Employee
+
+-- 18 of 26 --
+
+-Resignation Record:
+Last working date
+Reason for leaving
+-Asset & Tool Return ,tools,devices,uniform
+-Access Removal:
+Disable system login
+Remove attendance access
+-Final Settlement:
+Calculate pending salary
+Overtime payment
+Leave balance payout
+Deduct damaged/missing tools (if applicable)
+-Exit Interview:
+Feedback on workshop
+Supervisor feedback
+Performance summary
+4️
+.Attendance & Leave Management
+Epic: Track employee time and leave
+Key Features:
+Time tracking / clock-in system
+Leave request & approval
+Leave balance calculation
+Holiday calendar
+Shift scheduling
+Daily attendance (check-in / check-out)(should connect with their punching machine)
+Overtime tracking
+Shifting time management
+Manual adjustment with approval
+Attendance reports
+Leave types (Annual, Sick, Emergency,unpaid,other)
+Leave request & approval workflow
+
+-- 19 of 26 --
+
+Leave balance tracking
+Absence reports
+5️
+. Payroll Management
+Epic: Manage salary processing
+Key Features:
+Salary structure configuration
+Tax calculation
+Overtime calculation
+Payslip generation
+Direct deposit integration
+Statutory compliance reports
+Salary structure setup
+Payroll generation
+Payslip export
+Integration with accounting module
+6️
+.Performance Management
+Epic: Monitor and improve employee performance
+Key Features:
+Goal setting (KPIs)
+Performance reviews
+360-degree feedback
+Appraisal workflows
+Promotion & increment recommendations
+Mechanic efficiency
+Advisor sales performance
+Workshop controller productivity
+Monthly performance reports
+Performance scoring
+
+-- 20 of 26 --
+
+8️.Compensation & Benefits
+Epic: Manage employee rewards
+Key Features:
+Bonus management
+Benefits enrollment
+Insurance management
+Salary Deduction
+End of service gratuity
+Overtime,deductions,incentive,commission calculation
+9️
+.Reporting & Analytics
+Epic: HR data insights
+Key Features:
+Headcount reports
+Attrition reports
+Payroll reports
+Attendance reports
+Custom dashboards
+Attendance summary
+Payroll cost
+Employee turnover
+Productivity vs cost
+Training impact reports
+10. Disciplinary & Compliance
+Incident reporting
+Warnings & penalties
+Compliance checklists
+
+-- 21 of 26 --
+
+Audit history
+11. Notifications & Approvals
+Approval workflows (leave, overtime, payroll)
+Alerts for absences, late check-in
+Notifications to managers
+12. Employees ESS Portal
+-View & Update Personal Information
+Update phone number, address
+Upload documents
+View employment details
+- Leave Management
+Apply for leave
+Check leave balance
+View leave history
+Track approval status
+-Attendance & Time Tracking
+Clock in/out
+View attendance records
+Submit timesheets
+- Payroll Access
+Download payslips
+View salary breakdown
+View tax deductions
+
+-- 22 of 26 --
+
+-Performance & Goals
+View goals/KPIs
+Submit self-evaluations
+Check appraisal results
+-Benefits & Claims
+Enroll in benefits
+Submit expense claims
+Track reimbursements
+Additional features:
+• Employee profile management
+• Role & permission management
+• Attendance & shift management
+• Payroll processing
+• Leave & holiday management
+• Performance tracking
+• Technician productivity reports
+• Incentives & commission calculation
+• HR reports & compliance
+E. customers management and marketing module:
+Purpose:sending offers,campaign to selected or all customers
+1. Customer wise sales
+As user want to know the sales/profit per each customer,and know is this profitable customer
+or no,that will give the user idea about the range of the estimation and discount
+Customer profile (name, phone, email, address)
+Customer type: Individual / Corporate / Fleet
+Multiple vehicles per customer
+Customer notes & tags
+
+-- 23 of 26 --
+
+Customer status (Active / Inactive / Blacklisted)
+Duplicate detection (phone / plate)
+2. A complete profile for each customer that includes all their vehicles, visits, invoices, and
+warranties.
+As user wants to see the profile of the customer,history for all his vehicles,past invoices
+Vehicle profiles linked to customers
+Full service history per vehicle
+Odometer history tracking
+Past estimates, job cards, invoices
+Warranty & repeat issue tracking
+3. Automated Next service reminders through digital stickers and QR codes indicating the
+next service date and mileage.
+As user wants to receive a message remind me for the next routine service.
+6 Post-service customer follow-up via an electronic satisfaction survey sent
+automatically.
+As user wants to receive a following up questions,and calculate my satisfaction degree(either
+sci or nps)
+7 Customized offers and discounts based on vehicles type,group of customers
+As user wants to create group based on 1-add customers name 2-vehicle types and send bulk
+message with options of attachments/adds materials.
+8 Customer-Wise Sales & Analytics
+Total sales per customer
+Visit frequency & last visit
+Average invoice value
+Labor vs parts breakdown
+Outstanding balance & aging
+Profitability per customer
+9 Contract Sales (Corporate / Fleet)
+Contract creation & management
+Contract pricing & service coverage
+Vehicle-to-contract linking
+
+-- 24 of 26 --
+
+Contract usage tracking
+Contract billing (monthly / periodic)
+Renewal & expiry alerts
+10 Lead & Opportunity Management and booking
+Lead capture (calls, WhatsApp, walk-ins)
+Lead source tracking
+Sales pipeline stages
+Proposal & quotation management
+Win / loss tracking
+11. Appointments & Follow-Ups
+Service appointment scheduling
+Advisor calendar view
+Missed appointment tracking
+Follow-up reminders
+Callback scheduling
+12 CRM Reports & Dashboards
+Reports
+New vs returning customers
+Top customers by revenue
+Inactive customers
+Contract performance
+Campaign effectiveness
+13Feedback & Satisfaction
+Service feedback forms
+Customer ratings
+Complaint logging
+Resolution tracking
+Satisfaction reports
+
+-- 25 of 26 --
+
+14 Retention, Loyalty & Campaigns
+Customer segmentation
+Loyalty points system
+Discounts & offers
+Repeat-visit tracking
+Churn risk alerts
+Additinal features:
+• Customer database management
+• Customer segmentation
+• Service reminders & follow-ups
+• SMS / Email / WhatsApp campaigns
+• Promotional offers & discounts
+• Feedback & ratings management
+• Lead management
+• Customer lifecycle tracking
+• Loyalty & referral programs
+• Campaign performance reports
+• NPS score
+• Google review linked
+
+-- 26 of 26 --
+

@@ -1,0 +1,43 @@
+{
+  "nav": {
+    "groupOperations": "Operations",
+    "groupInventory": "Inventory",
+    "groupBusiness": "Business",
+    "groupSystem": "System",
+    "dashboard": "Dashboard",
+    "repairOrders": "Repair Orders",
+    "bookings": "Bookings",
+    "customers": "Customers",
+    "vehicles": "Vehicles",
+    "estimations": "Estimations",
+    "inspections": "Inspections",
+    "parts": "Parts",
+    "suppliers": "Suppliers",
+    "purchaseOrders": "Purchase Orders",
+    "accounting": "Accounting",
+    "hr": "HR",
+    "crm": "CRM",
+    "users": "Staff users",
+    "reports": "Reports",
+    "audit": "Audit log",
+    "security": "Security"
+  },
+  "common": {
+    "signOut": "Sign out",
+    "new": "New",
+    "loading": "Loading…",
+    "save": "Save",
+    "cancel": "Cancel",
+    "search": "Search",
+    "adminPanel": "Admin Panel",
+    "language": "Language"
+  },
+  "dashboard": {
+    "title": "Workshop dashboard",
+    "activeJobs": "Active jobs",
+    "bookingsToday": "Bookings today"
+  },
+  "header": {
+    "searchPlaceholder": "Search RO, plate, chassis, customer, mobile…"
+  }
+}

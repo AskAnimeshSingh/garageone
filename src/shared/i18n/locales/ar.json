@@ -1,0 +1,43 @@
+{
+  "nav": {
+    "groupOperations": "العمليات",
+    "groupInventory": "المخزون",
+    "groupBusiness": "الأعمال",
+    "groupSystem": "النظام",
+    "dashboard": "لوحة التحكم",
+    "repairOrders": "أوامر الإصلاح",
+    "bookings": "الحجوزات",
+    "customers": "العملاء",
+    "vehicles": "المركبات",
+    "estimations": "التقديرات",
+    "inspections": "الفحوصات",
+    "parts": "قطع الغيار",
+    "suppliers": "الموردون",
+    "purchaseOrders": "أوامر الشراء",
+    "accounting": "المحاسبة",
+    "hr": "الموارد البشرية",
+    "crm": "إدارة العملاء",
+    "users": "المستخدمون",
+    "reports": "التقارير",
+    "audit": "سجل التدقيق",
+    "security": "الأمان"
+  },
+  "common": {
+    "signOut": "تسجيل الخروج",
+    "new": "جديد",
+    "loading": "جاري التحميل…",
+    "save": "حفظ",
+    "cancel": "إلغاء",
+    "search": "بحث",
+    "adminPanel": "لوحة الإدارة",
+    "language": "اللغة"
+  },
+  "dashboard": {
+    "title": "لوحة الورشة",
+    "activeJobs": "الأعمال النشطة",
+    "bookingsToday": "حجوزات اليوم"
+  },
+  "header": {
+    "searchPlaceholder": "بحث RO، لوحة، هيكل، عميل، جوال…"
+  }
+}

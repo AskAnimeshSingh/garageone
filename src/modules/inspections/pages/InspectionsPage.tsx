@@ -1,0 +1,79 @@
+import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
+import { Plus } from 'lucide-react'
+import { listInspections } from '@/shared/api/workshopApi'
+import { useCustomerVehicleMaps } from '@/shared/hooks/useCustomerVehicleMaps'
+import { PageHeader } from '@/shared/components/ui/PageHeader'
+import { Button } from '@/shared/components/ui/Button'
+import { Badge } from '@/shared/components/ui/Badge'
+import { formatDate, fullName } from '@/shared/utils/format'
+
+export function InspectionsPage() {
+  const { data: rows = [], isLoading } = useQuery({
+    queryKey: ['inspections'],
+    queryFn: listInspections,
+  })
+  const { getCustomer, getVehicle } = useCustomerVehicleMaps()
+
+  return (
+    <div>
+      <PageHeader
+        title="Inspection reports"
+        subtitle="3 levels: Required Replace / Replace Next Time / Good Condition — with photos, videos, complaints, e-signature."
+        actions={
+          <Link to="/inspections/new">
+            <Button>
+              <Plus className="h-4 w-4" />
+              New inspection
+            </Button>
+          </Link>
+        }
+      />
+
+      <div className="grid gap-3">
+        {isLoading && <p className="text-sm text-steel-500">Loading…</p>}
+        {rows.map((ins) => {
+          const c = getCustomer(ins.customerId)
+          const v = getVehicle(ins.vehicleId)
+          return (
+            <div key={ins.id} className="rounded-lg border border-steel-200 bg-white p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="font-mono text-sm font-semibold">{ins.inspectionNumber}</p>
+                  <p className="text-sm text-steel-600">
+                    {c ? fullName(c.firstName, c.secondName) : '—'} · {v?.plateNumber}
+                  </p>
+                  <p className="mt-1 text-xs text-steel-500">
+                    By {ins.creatorName} · {formatDate(ins.createdAt)}
+                  </p>
+                </div>
+                <Badge tone={ins.signed ? 'green' : 'amber'}>
+                  {ins.signed ? 'Signed' : 'Awaiting signature'}
+                </Badge>
+              </div>
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {ins.items.map((item) => (
+                  <Badge
+                    key={item.id}
+                    tone={
+                      item.level === 'required_replace'
+                        ? 'red'
+                        : item.level === 'replace_next_time'
+                          ? 'orange'
+                          : 'green'
+                    }
+                  >
+                    {item.area}: {item.level.replaceAll('_', ' ')}
+                  </Badge>
+                ))}
+              </ul>
+              {ins.complaints && (
+                <p className="mt-2 text-sm text-steel-700">Complaints: {ins.complaints}</p>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
