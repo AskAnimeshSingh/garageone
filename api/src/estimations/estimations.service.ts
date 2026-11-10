@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   EstimationStatus,
   JobCardStatus,
@@ -9,6 +13,7 @@ import { mapEstimation, mapRepairOrder } from '../common/workshop.mapper';
 import type { RequestUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateEstimationDto } from './dto/create-estimation.dto';
+import { UpdateEstimationDto } from './dto/update-estimation.dto';
 
 const include = { laborLines: true, partLines: true } as const;
 
@@ -23,6 +28,92 @@ export class EstimationsService {
       orderBy: { createdAt: 'desc' },
     });
     return rows.map(mapEstimation);
+  }
+
+  async get(branchId: string, id: string) {
+    const row = await this.prisma.estimation.findFirst({
+      where: { id, branchId },
+      include,
+    });
+    if (!row) throw new NotFoundException('Estimation not found');
+    return mapEstimation(row);
+  }
+
+  async update(branchId: string, id: string, dto: UpdateEstimationDto) {
+    const existing = await this.prisma.estimation.findFirst({
+      where: { id, branchId },
+      include,
+    });
+    if (!existing) throw new NotFoundException('Estimation not found');
+    if (
+      existing.status === EstimationStatus.APPROVED ||
+      existing.status === EstimationStatus.DENIED
+    ) {
+      throw new BadRequestException(
+        'Approved or denied estimations cannot be edited',
+      );
+    }
+
+    const data: Parameters<typeof this.prisma.estimation.update>[0]['data'] = {
+      ...(dto.customerId !== undefined ? { customerId: dto.customerId } : {}),
+      ...(dto.vehicleId !== undefined ? { vehicleId: dto.vehicleId } : {}),
+      ...(dto.discountPercent !== undefined
+        ? { discountPercent: dto.discountPercent }
+        : {}),
+      ...(dto.status !== undefined
+        ? {
+            status: enumFromApi<EstimationStatus>(
+              dto.status,
+              Object.values(EstimationStatus),
+            ),
+          }
+        : {}),
+      ...(dto.sharedVia !== undefined ? { sharedVia: dto.sharedVia } : {}),
+      ...(dto.validUntil !== undefined
+        ? { validUntil: dto.validUntil ? new Date(dto.validUntil) : null }
+        : {}),
+      ...(dto.taxPercent !== undefined ? { taxPercent: dto.taxPercent } : {}),
+      ...(dto.internalNotes !== undefined
+        ? { internalNotes: dto.internalNotes }
+        : {}),
+      ...(dto.customerNotes !== undefined
+        ? { customerNotes: dto.customerNotes }
+        : {}),
+    };
+
+    if (dto.laborLines) {
+      await this.prisma.laborLine.deleteMany({ where: { estimationId: id } });
+      data.laborLines = {
+        create: dto.laborLines.map((l) => ({
+          description: l.description,
+          hours: l.hours,
+          rate: l.rate,
+          amount: l.amount,
+          laborCode: l.laborCode ?? '',
+          serviceCategory: l.serviceCategory ?? '',
+        })),
+      };
+    }
+    if (dto.partLines) {
+      await this.prisma.partLine.deleteMany({ where: { estimationId: id } });
+      data.partLines = {
+        create: dto.partLines.map((p) => ({
+          partNumber: p.partNumber,
+          partName: p.partName,
+          qty: p.qty,
+          unitPrice: p.unitPrice,
+          amount: p.amount,
+          warehouseLocation: p.warehouseLocation ?? '',
+        })),
+      };
+    }
+
+    const row = await this.prisma.estimation.update({
+      where: { id },
+      data,
+      include,
+    });
+    return mapEstimation(row);
   }
 
   async create(branchId: string, dto: CreateEstimationDto, creator: RequestUser) {

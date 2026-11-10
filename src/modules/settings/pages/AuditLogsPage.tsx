@@ -1,28 +1,89 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { listAuditLogs } from '@/shared/api/adminApi'
+import { exportAuditLogs } from '@/shared/api/platformApi'
+import { getApiErrorMessage } from '@/shared/api/http'
 import { PageHeader } from '@/shared/components/ui/PageHeader'
 import { Card } from '@/shared/components/ui/Card'
+import { Button } from '@/shared/components/ui/Button'
+import { Input } from '@/shared/components/ui/Input'
 import { formatDateTime } from '@/shared/utils/format'
 
 export function AuditLogsPage() {
   const { t } = useTranslation()
+  const [action, setAction] = useState('')
+  const [entity, setEntity] = useState('')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
+  const [applied, setApplied] = useState({ action: '', entity: '', dateFrom: '', dateTo: '' })
+  const [exportError, setExportError] = useState<string | null>(null)
+
   const { data = [], isLoading, error } = useQuery({
-    queryKey: ['audit-logs'],
-    queryFn: () => listAuditLogs(100),
+    queryKey: ['audit-logs', applied],
+    queryFn: () => listAuditLogs(100, applied),
   })
 
   return (
     <div>
       <PageHeader
         title={t('nav.audit')}
-        subtitle="Recent POST, PATCH, and DELETE actions across the admin API (passwords excluded from metadata)."
+        subtitle="Filterable audit trail of sensitive admin actions. Export PDF or Excel."
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() =>
+                exportAuditLogs('xlsx', applied).catch((e) =>
+                  setExportError(getApiErrorMessage(e)),
+                )
+              }
+            >
+              Export Excel
+            </Button>
+            <Button
+              variant="accent"
+              onClick={() =>
+                exportAuditLogs('pdf', applied).catch((e) =>
+                  setExportError(getApiErrorMessage(e)),
+                )
+              }
+            >
+              Export PDF
+            </Button>
+          </>
+        }
       />
 
-      <Card title="Latest 100 entries">
+      {exportError && <p className="mb-3 text-sm text-danger-500">{exportError}</p>}
+
+      <Card title="Filters" className="mb-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Input label="Action contains" value={action} onChange={(e) => setAction(e.target.value)} />
+          <Input label="Entity contains" value={entity} onChange={(e) => setEntity(e.target.value)} />
+          <Input
+            label="From"
+            type="date"
+            value={dateFrom}
+            onChange={(e) => setDateFrom(e.target.value)}
+          />
+          <Input label="To" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+        </div>
+        <div className="mt-3">
+          <Button
+            onClick={() => setApplied({ action, entity, dateFrom, dateTo })}
+          >
+            Apply filters
+          </Button>
+        </div>
+      </Card>
+
+      <Card title="Audit entries">
         {isLoading && <p className="text-sm text-steel-500">{t('common.loading')}</p>}
         {error && (
-          <p className="text-sm text-danger-500">{(error as Error)?.message ?? 'Failed to load'}</p>
+          <p className="text-sm text-danger-500">
+            {getApiErrorMessage(error, 'Failed to load')}
+          </p>
         )}
         {!isLoading && !error && (
           <div className="overflow-x-auto">
@@ -52,7 +113,9 @@ export function AuditLogsPage() {
                     <td className="py-2 pr-4">
                       {row.entity}
                       {row.entityId && (
-                        <span className="block font-mono text-xs text-steel-500">{row.entityId}</span>
+                        <span className="block font-mono text-xs text-steel-500">
+                          {row.entityId}
+                        </span>
                       )}
                     </td>
                     <td className="py-2 text-xs text-steel-600">
@@ -63,7 +126,7 @@ export function AuditLogsPage() {
                 {data.length === 0 && (
                   <tr>
                     <td colSpan={5} className="py-4 text-steel-500">
-                      No audit entries yet. Mutations will appear here.
+                      No audit entries matched.
                     </td>
                   </tr>
                 )}

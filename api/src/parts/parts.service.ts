@@ -14,6 +14,7 @@ import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { CreatePartDto } from './dto/create-part.dto';
 import { UpdatePartDto } from './dto/update-part.dto';
 import { CreateSupplierDto } from './dto/create-supplier.dto';
+import { UpdateSupplierDto } from './dto/update-supplier.dto';
 import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
 import { IssuePartDto } from './dto/issue-part.dto';
 
@@ -30,6 +31,14 @@ export class PartsService {
       orderBy: { partNumber: 'asc' },
     });
     return rows.map(mapSparePart);
+  }
+
+  async getPart(branchId: string, id: string) {
+    const row = await this.prisma.sparePart.findFirst({
+      where: { id, branchId },
+    });
+    if (!row) throw new NotFoundException('Part not found');
+    return mapSparePart(row);
   }
 
   async createPart(branchId: string, dto: CreatePartDto) {
@@ -104,6 +113,37 @@ export class PartsService {
       orderBy: { name: 'asc' },
     });
     return rows.map((s) => this.mapSupplier(s));
+  }
+
+  async getSupplier(branchId: string, id: string) {
+    const row = await this.prisma.supplier.findFirst({
+      where: { id, branchId },
+    });
+    if (!row) throw new NotFoundException('Supplier not found');
+    return this.mapSupplier(row);
+  }
+
+  async updateSupplier(branchId: string, id: string, dto: UpdateSupplierDto) {
+    await this.getSupplier(branchId, id);
+    const row = await this.prisma.supplier.update({
+      where: { id },
+      data: {
+        name: dto.name,
+        type: dto.type
+          ? enumFromApi<SupplierType>(dto.type, Object.values(SupplierType))
+          : undefined,
+        creditLimit: dto.creditLimit,
+        pendingAmount: dto.pendingAmount,
+        phone: dto.phone,
+        email: dto.email,
+        contactPerson: dto.contactPerson,
+        address: dto.address,
+        taxNumber: dto.taxNumber,
+        paymentTermsDays: dto.paymentTermsDays,
+        notes: dto.notes,
+      },
+    });
+    return this.mapSupplier(row);
   }
 
   async createSupplier(branchId: string, dto: CreateSupplierDto) {

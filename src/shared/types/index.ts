@@ -6,6 +6,7 @@ export type UserRole =
   | 'parts_manager'
   | 'accountant'
   | 'hr_admin'
+  | 'custom'
 
 export type CustomerType = 'individual' | 'corporate' | 'fleet'
 export type CustomerStatus = 'active' | 'inactive' | 'blacklisted'
@@ -37,6 +38,8 @@ export interface AuthUser {
   email: string
   name: string
   role: UserRole
+  roleId?: string | null
+  roleName?: string | null
   branchId: string
   branchName: string
   tenantId: string
@@ -220,6 +223,37 @@ export interface Technician {
   specialty: string
   status: 'working' | 'idle' | 'off'
   currentRoId?: string
+  employeeId?: string
+  level?: string
+  phone?: string
+  email?: string
+  nationalId?: string
+  idDocType?: string
+  idDocNumber?: string
+  idDocExpiry?: string
+  idVerified?: boolean
+  idVerifiedAt?: string
+  licenseNumber?: string
+  licenseType?: string
+  licenseExpiry?: string
+  licenseVerified?: boolean
+  licenseVerifiedAt?: string
+  experienceYears?: number
+  joiningDate?: string
+  baseSalary?: number
+  hourlyRate?: number
+  overtimeRate?: number
+  skills?: string[]
+  certifications?: string
+  emergencyContact?: string
+  bayPreference?: string
+  docsVerified?: boolean
+  docsVerifiedAt?: string
+  docsNotes?: string
+  notes?: string
+  isActive?: boolean
+  createdAt?: string
+  updatedAt?: string
 }
 
 export const JOB_STATUS_LABELS: Record<JobCardStatus, string> = {
@@ -241,11 +275,12 @@ export const PAYMENT_TYPE_LABELS: Record<PaymentType, string> = {
 }
 
 export const ROLE_LABELS: Record<UserRole, string> = {
-  super_admin: 'Super Admin',
-  garage_owner: 'Garage Owner / Manager',
+  super_admin: 'System Super Admin',
+  garage_owner: 'Branch Admin (Workshop Admin)',
   service_advisor: 'Service Advisor',
   controller: 'Controller / Foreman',
   parts_manager: 'Parts Manager',
   accountant: 'Accountant',
   hr_admin: 'HR Admin',
+  custom: 'Custom role',
 }

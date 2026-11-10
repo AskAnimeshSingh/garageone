@@ -1,14 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Eye, Pencil, Plus } from 'lucide-react'
 import { listInspections } from '@/shared/api/workshopApi'
 import { useCustomerVehicleMaps } from '@/shared/hooks/useCustomerVehicleMaps'
 import { PageHeader } from '@/shared/components/ui/PageHeader'
 import { Button } from '@/shared/components/ui/Button'
 import { Badge } from '@/shared/components/ui/Badge'
+import { usePermissions } from '@/shared/hooks/usePermissions'
 import { formatDate, fullName } from '@/shared/utils/format'
 
 export function InspectionsPage() {
+  const navigate = useNavigate()
+  const { can } = usePermissions()
+  const canWrite = can('inspections:write')
   const { data: rows = [], isLoading } = useQuery({
     queryKey: ['inspections'],
     queryFn: listInspections,
@@ -36,7 +40,11 @@ export function InspectionsPage() {
           const c = getCustomer(ins.customerId)
           const v = getVehicle(ins.vehicleId)
           return (
-            <div key={ins.id} className="rounded-lg border border-steel-200 bg-white p-4">
+            <div
+              key={ins.id}
+              className="cursor-pointer rounded-lg border border-steel-200 bg-white p-4 hover:bg-steel-50/80"
+              onClick={() => navigate(`/inspections/${ins.id}`)}
+            >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="font-mono text-sm font-semibold">{ins.inspectionNumber}</p>
@@ -47,9 +55,25 @@ export function InspectionsPage() {
                     By {ins.creatorName} · {formatDate(ins.createdAt)}
                   </p>
                 </div>
-                <Badge tone={ins.signed ? 'green' : 'amber'}>
-                  {ins.signed ? 'Signed' : 'Awaiting signature'}
-                </Badge>
+                <div className="flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                  <Badge tone={ins.signed ? 'green' : 'amber'}>
+                    {ins.signed ? 'Signed' : 'Awaiting signature'}
+                  </Badge>
+                  <Link to={`/inspections/${ins.id}`}>
+                    <Button size="sm" variant="secondary">
+                      <Eye className="h-3.5 w-3.5" />
+                      View
+                    </Button>
+                  </Link>
+                  {canWrite && (
+                    <Link to={`/inspections/${ins.id}/edit`}>
+                      <Button size="sm" variant="secondary">
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
+                      </Button>
+                    </Link>
+                  )}
+                </div>
               </div>
               <ul className="mt-3 flex flex-wrap gap-2">
                 {ins.items.map((item) => (

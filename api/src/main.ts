@@ -12,8 +12,12 @@ async function bootstrap() {
     }),
   );
   const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:5173';
+  const extraOrigins = (process.env.CORS_ORIGINS ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
   app.enableCors({
-    origin: frontendUrl,
+    origin: [frontendUrl, ...extraOrigins],
     credentials: true,
   });
   const port = Number(process.env.PORT ?? 3000);

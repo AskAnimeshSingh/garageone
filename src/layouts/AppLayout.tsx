@@ -19,16 +19,23 @@ import {
   Megaphone,
   Shield,
   UserPlus,
+  KeyRound,
   BarChart3,
   ScrollText,
+  Kanban,
+  Building2,
+  HardHat,
+  Settings2,
   type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/shared/utils/cn'
 import { useAuthStore } from '@/shared/stores/authStore'
 import { ROLE_LABELS } from '@/shared/types'
 import { Button } from '@/shared/components/ui/Button'
+import { NotificationsBell } from '@/shared/components/NotificationsBell'
 import { useRealtime } from '@/shared/hooks/useRealtime'
 import { usePermissions } from '@/shared/hooks/usePermissions'
+import { useBranding } from '@/shared/hooks/useBranding'
 import type { Permission } from '@/shared/rbac/permissions'
 import { useMemo } from 'react'
 
@@ -40,40 +47,73 @@ type NavItem = {
   permission: Permission
 }
 
+/** Sidebar mirrors workshop lifecycle:
+ *  Booking → Check-in (RO) → Inspection → Estimate → Parts → Service/QC (job board) → Invoice → Delivery → Follow-up
+ */
 const navGroups: Array<{ titleKey: string; items: NavItem[] }> = [
   {
-    titleKey: 'nav.groupOperations',
+    titleKey: 'nav.groupOverview',
     items: [
       { to: '/', labelKey: 'nav.dashboard', icon: LayoutDashboard, end: true, permission: 'dashboard:view' },
-      { to: '/repair-orders', labelKey: 'nav.repairOrders', icon: ClipboardList, permission: 'repair_orders:read' },
+      { to: '/reports', labelKey: 'nav.reports', icon: BarChart3, permission: 'dashboard:view' },
+      { to: '/admin', labelKey: 'nav.adminConsole', icon: Building2, permission: 'platform:admin' },
+      {
+        to: '/settings/system',
+        labelKey: 'nav.systemSettings',
+        icon: Settings2,
+        permission: 'platform:admin',
+      },
+    ],
+  },
+  {
+    titleKey: 'nav.groupIntake',
+    items: [
       { to: '/bookings', labelKey: 'nav.bookings', icon: CalendarDays, permission: 'bookings:read' },
       { to: '/customers', labelKey: 'nav.customers', icon: Users, permission: 'customers:read' },
       { to: '/vehicles', labelKey: 'nav.vehicles', icon: Car, permission: 'vehicles:read' },
-      { to: '/estimations', labelKey: 'nav.estimations', icon: FileSignature, permission: 'estimations:read' },
-      { to: '/inspections', labelKey: 'nav.inspections', icon: FileSearch, permission: 'inspections:read' },
-      { to: '/reports', labelKey: 'nav.reports', icon: BarChart3, permission: 'dashboard:view' },
     ],
   },
   {
-    titleKey: 'nav.groupInventory',
+    titleKey: 'nav.groupDiagnose',
+    items: [
+      { to: '/repair-orders', labelKey: 'nav.repairOrders', icon: ClipboardList, permission: 'repair_orders:read' },
+      { to: '/inspections', labelKey: 'nav.inspections', icon: FileSearch, permission: 'inspections:read' },
+      { to: '/estimations', labelKey: 'nav.estimations', icon: FileSignature, permission: 'estimations:read' },
+    ],
+  },
+  {
+    titleKey: 'nav.groupParts',
     items: [
       { to: '/parts', labelKey: 'nav.parts', icon: Package, permission: 'parts:read' },
-      { to: '/suppliers', labelKey: 'nav.suppliers', icon: Truck, permission: 'suppliers:read' },
       { to: '/purchase-orders', labelKey: 'nav.purchaseOrders', icon: ShoppingCart, permission: 'purchase_orders:read' },
+      { to: '/suppliers', labelKey: 'nav.suppliers', icon: Truck, permission: 'suppliers:read' },
     ],
   },
   {
-    titleKey: 'nav.groupBusiness',
+    titleKey: 'nav.groupExecute',
+    items: [
+      { to: '/job-board', labelKey: 'nav.jobBoard', icon: Kanban, permission: 'repair_orders:read' },
+      { to: '/technicians', labelKey: 'nav.technicians', icon: HardHat, permission: 'technicians:read' },
+    ],
+  },
+  {
+    titleKey: 'nav.groupCloseout',
     items: [
       { to: '/accounting', labelKey: 'nav.accounting', icon: Calculator, permission: 'accounting:read' },
-      { to: '/hr', labelKey: 'nav.hr', icon: UserCog, permission: 'hr:read' },
       { to: '/crm', labelKey: 'nav.crm', icon: Megaphone, permission: 'crm:read' },
+    ],
+  },
+  {
+    titleKey: 'nav.groupPeople',
+    items: [
+      { to: '/hr', labelKey: 'nav.hr', icon: UserCog, permission: 'hr:read' },
     ],
   },
   {
     titleKey: 'nav.groupSystem',
     items: [
       { to: '/users', labelKey: 'nav.users', icon: UserPlus, permission: 'users:read' },
+      { to: '/roles', labelKey: 'nav.roles', icon: KeyRound, permission: 'users:read' },
       { to: '/settings/audit', labelKey: 'nav.audit', icon: ScrollText, permission: 'users:read' },
       { to: '/settings/security', labelKey: 'nav.security', icon: Shield, permission: 'settings:security' },
     ],
@@ -86,6 +126,7 @@ export function AppLayout() {
   const logout = useAuthStore((s) => s.logout)
   const navigate = useNavigate()
   const { can, permissions } = usePermissions()
+  const { appName, sidebarLogoSrc, branding } = useBranding()
   useRealtime()
 
   const visibleGroups = useMemo(
@@ -111,14 +152,27 @@ export function AppLayout() {
   }
 
   return (
-    <div className="min-h-screen bg-steel-50 lg:grid lg:grid-cols-[260px_1fr]">
+    <div className="min-h-screen bg-steel-50 lg:grid lg:grid-cols-[280px_1fr]">
       <aside className="z-30 flex flex-col border-b border-steel-800 bg-steel-950 text-white lg:sticky lg:top-0 lg:h-svh lg:border-b-0 lg:border-r lg:border-steel-800">
-        <div className="flex shrink-0 items-center gap-3 px-4 py-4">
-          <span className="flex h-9 w-9 items-center justify-center rounded-md bg-accent-500">
-            <Wrench className="h-4 w-4" />
-          </span>
+        <div className="flex shrink-0 items-center gap-3.5 px-4 py-5">
+          {sidebarLogoSrc ? (
+            <img
+              src={sidebarLogoSrc}
+              alt={appName}
+              className="h-14 w-14 shrink-0 rounded-lg object-contain bg-white/10 p-1"
+            />
+          ) : (
+            <span
+              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg"
+              style={{ backgroundColor: branding.primaryColor || undefined }}
+            >
+              <Wrench className="h-7 w-7" />
+            </span>
+          )}
           <div className="min-w-0">
-            <p className="font-mono text-[10px] tracking-[0.18em] text-steel-300 uppercase">GarageOne</p>
+            <p className="font-mono text-[11px] tracking-[0.18em] text-steel-300 uppercase">
+              {appName}
+            </p>
             <p className="truncate text-sm font-semibold">{t('common.adminPanel')}</p>
           </div>
         </div>
@@ -193,6 +247,11 @@ export function AppLayout() {
       </aside>
 
       <div className="min-w-0">
+        {branding.maintenanceMode && (
+          <div className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-sm text-amber-900 sm:px-6">
+            {branding.maintenanceMessage || 'System under maintenance.'}
+          </div>
+        )}
         <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-steel-200 bg-white/90 px-4 py-3 backdrop-blur sm:px-6">
           <div className="relative max-w-md flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-steel-400" />
@@ -208,6 +267,7 @@ export function AppLayout() {
             />
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
+            <NotificationsBell />
             <Button variant="secondary" size="sm" onClick={toggleLang} type="button">
               {i18n.language === 'ar' ? 'EN' : 'AR'}
             </Button>

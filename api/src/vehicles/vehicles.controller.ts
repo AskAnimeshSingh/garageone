@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../common/decorators/permissions.decorator';
 import type { RequestUser } from '../auth/auth.types';
 import { CreateVehicleDto } from './dto/create-vehicle.dto';
+import { UpdateVehicleDto } from './dto/update-vehicle.dto';
 import { VehiclesService } from './vehicles.service';
 
 @Controller('vehicles')
@@ -27,5 +28,15 @@ export class VehiclesController {
   @RequirePermissions('vehicles:write')
   create(@CurrentUser() user: RequestUser, @Body() dto: CreateVehicleDto) {
     return this.vehicles.create(user.branchId, dto);
+  }
+
+  @Patch(':id')
+  @RequirePermissions('vehicles:write')
+  update(
+    @CurrentUser() user: RequestUser,
+    @Param('id') id: string,
+    @Body() dto: UpdateVehicleDto,
+  ) {
+    return this.vehicles.update(user.branchId, id, dto);
   }
 }

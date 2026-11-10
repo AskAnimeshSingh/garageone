@@ -1,18 +1,36 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router-dom'
-import { getCustomerById, listRepairOrders, listVehicles } from '@/shared/api/workshopApi'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeft, Pencil } from 'lucide-react'
+import { getCustomerById, getVehicleById, listRepairOrders } from '@/shared/api/workshopApi'
+import { getApiErrorMessage } from '@/shared/api/http'
 import { PageHeader } from '@/shared/components/ui/PageHeader'
 import { Card } from '@/shared/components/ui/Card'
 import { Badge } from '@/shared/components/ui/Badge'
 import { Button } from '@/shared/components/ui/Button'
 import { StatusBadge } from '@/shared/components/StatusBadge'
+import { MediaAttachments } from '@/shared/components/media/MediaAttachments'
+import { usePermissions } from '@/shared/hooks/usePermissions'
 import { formatDate, fullName } from '@/shared/utils/format'
 
 export function VehicleDetailPage() {
-  const { id } = useParams()
-  const { data: vehicles = [] } = useQuery({ queryKey: ['vehicles'], queryFn: () => listVehicles() })
-  const { data: ros = [] } = useQuery({ queryKey: ['repair-orders'], queryFn: () => listRepairOrders() })
-  const vehicle = vehicles.find((v) => v.id === id)
+  const { id = '' } = useParams()
+  const navigate = useNavigate()
+  const { can } = usePermissions()
+  const canWrite = can('vehicles:write')
+
+  const {
+    data: vehicle,
+    isLoading,
+    error,
+  } = useQuery({
+    queryKey: ['vehicle', id],
+    queryFn: () => getVehicleById(id),
+    enabled: Boolean(id),
+  })
+  const { data: ros = [] } = useQuery({
+    queryKey: ['repair-orders'],
+    queryFn: () => listRepairOrders(),
+  })
   const { data: customer } = useQuery({
     queryKey: ['customer', vehicle?.customerId],
     queryFn: () => getCustomerById(vehicle!.customerId),
@@ -21,7 +39,19 @@ export function VehicleDetailPage() {
   const history = ros.filter((r) => r.vehicleId === id)
   const openWip = history.filter((r) => r.status !== 'delivered')
 
-  if (!vehicle) return <p className="text-sm text-steel-500">Vehicle not found.</p>
+  if (isLoading) return <p className="text-sm text-steel-500">Loading vehicle…</p>
+  if (error || !vehicle) {
+    return (
+      <div>
+        <p className="text-sm text-danger-500">
+          {getApiErrorMessage(error, 'Vehicle not found')}
+        </p>
+        <Link to="/vehicles" className="mt-3 inline-block text-sm underline">
+          Back to list
+        </Link>
+      </div>
+    )
+  }
 
   return (
     <div>
@@ -29,9 +59,23 @@ export function VehicleDetailPage() {
         title={`${vehicle.manufacturer} ${vehicle.model}`}
         subtitle={`${vehicle.plateNumber} · ${vehicle.year}`}
         actions={
-          <Link to={`/repair-orders/new?vehicleId=${vehicle.id}&customerId=${vehicle.customerId}`}>
-            <Button>Open repair order</Button>
-          </Link>
+          <>
+            <Button variant="secondary" onClick={() => navigate('/vehicles')}>
+              <ArrowLeft className="h-4 w-4" />
+              Back
+            </Button>
+            {canWrite && (
+              <Button onClick={() => navigate(`/vehicles/${vehicle.id}/edit`)}>
+                <Pencil className="h-4 w-4" />
+                Edit
+              </Button>
+            )}
+            {can('repair_orders:write') && (
+              <Link to={`/repair-orders/new?vehicleId=${vehicle.id}&customerId=${vehicle.customerId}`}>
+                <Button variant="secondary">Open repair order</Button>
+              </Link>
+            )}
+          </>
         }
       />
 
@@ -78,6 +122,14 @@ export function VehicleDetailPage() {
               </dd>
             </div>
           </dl>
+          <div className="mt-4">
+            <MediaAttachments
+              entityType="vehicle"
+              entityId={vehicle.id}
+              label="Condition / check-in photos"
+              compact
+            />
+          </div>
         </Card>
 
         <Card title="Service history" className="lg:col-span-2">

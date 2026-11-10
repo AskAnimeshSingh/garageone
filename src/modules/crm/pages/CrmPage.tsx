@@ -1,6 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
-import { createCampaign, createLead, listCampaigns, listLeads, updateLead } from '@/shared/api/adminApi'
+import {
+  createCampaign,
+  createLead,
+  getLead,
+  listCampaigns,
+  listLeads,
+  updateLead,
+} from '@/shared/api/adminApi'
 import {
   CAMPAIGN_CHANNEL_OPTIONS,
   LEAD_SOURCE_OPTIONS,
@@ -15,11 +22,17 @@ import { Button } from '@/shared/components/ui/Button'
 import { Badge } from '@/shared/components/ui/Badge'
 import { formatDate } from '@/shared/utils/format'
 import { getApiErrorMessage } from '@/shared/api/http'
-import { useState } from 'react'
+import { MediaAttachments } from '@/shared/components/media/MediaAttachments'
+import { useEffect, useState } from 'react'
+import { usePermissions } from '@/shared/hooks/usePermissions'
 
 export function CrmPage() {
   const qc = useQueryClient()
+  const { can } = usePermissions()
+  const canWrite = can('crm:write')
   const [error, setError] = useState('')
+  const [mediaCampaignId, setMediaCampaignId] = useState<string | null>(null)
+  const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null)
 
   const { data: leads = [] } = useQuery({ queryKey: ['leads'], queryFn: listLeads })
   const { data: campaigns = [] } = useQuery({ queryKey: ['campaigns'], queryFn: listCampaigns })
@@ -83,6 +96,77 @@ export function CrmPage() {
   const advanceLead = useMutation({
     mutationFn: ({ id, stage }: { id: string; stage: string }) => updateLead(id, { stage }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['leads'] }),
+  })
+
+  const { data: selectedLead } = useQuery({
+    queryKey: ['lead', selectedLeadId],
+    queryFn: () => getLead(selectedLeadId!),
+    enabled: Boolean(selectedLeadId),
+  })
+
+  type LeadDetailValues = {
+    name: string
+    phone: string
+    email: string
+    company: string
+    source: string
+    stage: string
+    expectedValue?: number
+    nextFollowUp: string
+    assignedTo: string
+    notes: string
+  }
+
+  const detailForm = useForm<LeadDetailValues>({
+    defaultValues: {
+      name: '',
+      phone: '',
+      email: '',
+      company: '',
+      source: 'walk-in',
+      stage: 'new',
+      expectedValue: undefined,
+      nextFollowUp: '',
+      assignedTo: '',
+      notes: '',
+    },
+  })
+
+  useEffect(() => {
+    if (!selectedLead) return
+    detailForm.reset({
+      name: selectedLead.name,
+      phone: selectedLead.phone,
+      email: selectedLead.email ?? '',
+      company: selectedLead.company ?? '',
+      source: selectedLead.source,
+      stage: selectedLead.stage,
+      expectedValue: selectedLead.expectedValue,
+      nextFollowUp: selectedLead.nextFollowUp?.slice(0, 10) ?? '',
+      assignedTo: selectedLead.assignedTo ?? '',
+      notes: selectedLead.notes ?? '',
+    })
+  }, [selectedLead, detailForm])
+
+  const saveLead = useMutation({
+    mutationFn: (vals: LeadDetailValues) =>
+      updateLead(selectedLeadId!, {
+        name: vals.name,
+        phone: vals.phone,
+        email: vals.email || undefined,
+        company: vals.company || undefined,
+        source: vals.source,
+        stage: vals.stage,
+        expectedValue: vals.expectedValue ? Number(vals.expectedValue) : undefined,
+        nextFollowUp: vals.nextFollowUp || undefined,
+        assignedTo: vals.assignedTo || undefined,
+        notes: vals.notes,
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['leads'] })
+      void qc.invalidateQueries({ queryKey: ['lead', selectedLeadId] })
+    },
+    onError: (e) => setError(getApiErrorMessage(e)),
   })
 
   return (
@@ -157,37 +241,103 @@ export function CrmPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="Leads">
-          <ul className="divide-y divide-steel-100 text-sm">
-            {leads.map((l) => (
-              <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                <div>
-                  <p className="font-medium">{l.name}</p>
-                  <p className="text-xs text-steel-500">
-                    {l.phone} · {l.source}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge tone="blue">{l.stage}</Badge>
-                  {l.stage === 'new' && (
-                    <Button size="sm" variant="secondary" onClick={() => advanceLead.mutate({ id: l.id, stage: 'contacted' })}>
-                      Contacted
-                    </Button>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Card>
+        <div className="space-y-4">
+          <Card title="Leads">
+            <ul className="divide-y divide-steel-100 text-sm">
+              {leads.map((l) => (
+                <li
+                  key={l.id}
+                  className={`flex cursor-pointer flex-wrap items-center justify-between gap-2 py-3 ${
+                    selectedLeadId === l.id ? 'bg-steel-50 -mx-2 px-2 rounded' : ''
+                  }`}
+                  onClick={() => setSelectedLeadId(l.id)}
+                >
+                  <div>
+                    <p className="font-medium">{l.name}</p>
+                    <p className="text-xs text-steel-500">
+                      {l.phone} · {l.source}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                    <Badge tone="blue">{l.stage}</Badge>
+                    {canWrite && l.stage === 'new' && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => advanceLead.mutate({ id: l.id, stage: 'contacted' })}
+                      >
+                        Contacted
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Card>
+
+          {selectedLeadId && selectedLead && (
+            <Card title={`Lead — ${selectedLead.name}`}>
+              <form
+                className="space-y-2"
+                onSubmit={detailForm.handleSubmit((v) => saveLead.mutate(v))}
+              >
+                <Input label="Name" {...detailForm.register('name', { required: true })} />
+                <Input label="Phone" {...detailForm.register('phone', { required: true })} />
+                <Input label="Email" {...detailForm.register('email')} />
+                <Input label="Company" {...detailForm.register('company')} />
+                <Select label="Source" options={LEAD_SOURCE_OPTIONS} {...detailForm.register('source')} />
+                <Select label="Stage" options={LEAD_STAGE_OPTIONS} {...detailForm.register('stage')} />
+                <Input
+                  label="Expected value"
+                  type="number"
+                  step="0.01"
+                  {...detailForm.register('expectedValue')}
+                />
+                <Input label="Next follow-up" type="date" {...detailForm.register('nextFollowUp')} />
+                <Input label="Assigned to" {...detailForm.register('assignedTo')} />
+                <Textarea label="Notes" {...detailForm.register('notes')} />
+                {canWrite && (
+                  <Button type="submit" disabled={saveLead.isPending}>
+                    {saveLead.isPending ? 'Saving…' : 'Save lead'}
+                  </Button>
+                )}
+              </form>
+            </Card>
+          )}
+        </div>
         <Card title="Campaigns">
           <ul className="divide-y divide-steel-100 text-sm">
             {campaigns.map((c) => (
               <li key={c.id} className="py-3">
-                <p className="font-medium">{c.name}</p>
-                <p className="text-xs text-steel-500">
-                  {c.channel} · {c.sentCount} sent · {formatDate(c.createdAt)}
-                </p>
-                <p className="mt-1 text-steel-600">{c.message}</p>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="font-medium">{c.name}</p>
+                    <p className="text-xs text-steel-500">
+                      {c.channel} · {c.sentCount} sent · {formatDate(c.createdAt)}
+                    </p>
+                    <p className="mt-1 text-steel-600">{c.message}</p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    type="button"
+                    onClick={() =>
+                      setMediaCampaignId((id) => (id === c.id ? null : c.id))
+                    }
+                  >
+                    Attachments
+                  </Button>
+                </div>
+                {mediaCampaignId === c.id && (
+                  <div className="mt-3">
+                    <MediaAttachments
+                      entityType="campaign"
+                      entityId={c.id}
+                      label="Campaign attachments (optional)"
+                      compact
+                    />
+                  </div>
+                )}
               </li>
             ))}
           </ul>

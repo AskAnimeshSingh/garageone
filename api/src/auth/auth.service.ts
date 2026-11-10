@@ -24,7 +24,7 @@ export class AuthService {
   async login(dto: LoginDto): Promise<{ accessToken: string; user: AuthUserResponse }> {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email.toLowerCase() },
-      include: { branch: true, tenant: true },
+      include: { branch: true, tenant: true, roleDefinition: true },
     });
     if (!user || !user.isActive) {
       throw new UnauthorizedException('Invalid email or password');
@@ -99,7 +99,7 @@ export class AuthService {
   async me(userId: string): Promise<AuthUserResponse> {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      include: { branch: true, tenant: true },
+      include: { branch: true, tenant: true, roleDefinition: true },
     });
     return mapAuthUser(user);
   }

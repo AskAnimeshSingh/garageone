@@ -17,6 +17,12 @@ export class CrmController {
     return this.crm.listLeads(user.branchId);
   }
 
+  @Get('leads/:id')
+  @RequirePermissions('crm:read')
+  getLead(@CurrentUser() user: RequestUser, @Param('id') id: string) {
+    return this.crm.getLead(user.branchId, id);
+  }
+
   @Post('leads')
   @RequirePermissions('crm:write')
   createLead(@CurrentUser() user: RequestUser, @Body() dto: CreateLeadDto) {

@@ -31,6 +31,11 @@ export const PERMISSIONS = [
   'users:read',
   'users:write',
   'settings:security',
+  'platform:admin',
+  'catalog:manage',
+  'integrations:manage',
+  'notifications:manage',
+  'privacy:manage',
 ] as const
 
 export type Permission = (typeof PERMISSIONS)[number]
@@ -56,10 +61,44 @@ const OPERATIONS_CORE: Permission[] = [
   'settings:security',
 ]
 
-/** Must stay in sync with api/src/common/rbac/permissions.ts */
+/**
+ * System Super Admin = multi-branch owner.
+ * CREATE only: branches + branch admins. VIEW: all workshop data (read-only).
+ * Must stay in sync with api/src/common/rbac/permissions.ts
+ */
+const SUPER_ADMIN_PERMS: Permission[] = [
+  'dashboard:view',
+  'customers:read',
+  'vehicles:read',
+  'bookings:read',
+  'repair_orders:read',
+  'estimations:read',
+  'inspections:read',
+  'technicians:read',
+  'parts:read',
+  'suppliers:read',
+  'purchase_orders:read',
+  'accounting:read',
+  'hr:read',
+  'crm:read',
+  'users:read',
+  'users:write',
+  'settings:security',
+  'platform:admin',
+]
+
+const WORKSHOP_ADMIN_PERMS: Permission[] = ALL.filter(
+  (p) =>
+    p !== 'platform:admin' &&
+    p !== 'catalog:manage' &&
+    p !== 'integrations:manage' &&
+    p !== 'notifications:manage' &&
+    p !== 'privacy:manage',
+)
+
 export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
-  super_admin: ALL,
-  garage_owner: ALL,
+  super_admin: SUPER_ADMIN_PERMS,
+  garage_owner: WORKSHOP_ADMIN_PERMS,
   service_advisor: OPERATIONS_CORE,
   controller: [
     'dashboard:view',
@@ -103,6 +142,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'users:read',
     'settings:security',
   ],
+  custom: [],
 }
 
 export function permissionsForRole(role: UserRole): Permission[] {

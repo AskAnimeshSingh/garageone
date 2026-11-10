@@ -1,34 +1,43 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Eye, Pencil, Plus } from 'lucide-react'
 import { listCustomers, listVehicles } from '@/shared/api/workshopApi'
 import { PageHeader } from '@/shared/components/ui/PageHeader'
 import { Button } from '@/shared/components/ui/Button'
 import { Badge } from '@/shared/components/ui/Badge'
 import { Input } from '@/shared/components/ui/Input'
+import { usePermissions } from '@/shared/hooks/usePermissions'
 import { fullName, formatDate } from '@/shared/utils/format'
 import { useState } from 'react'
 
 export function CustomersPage() {
+  const navigate = useNavigate()
+  const { can } = usePermissions()
+  const canWrite = can('customers:write')
   const [q, setQ] = useState('')
   const { data: customers = [], isLoading } = useQuery({
     queryKey: ['customers', q],
     queryFn: () => listCustomers(q),
   })
-  const { data: vehicles = [] } = useQuery({ queryKey: ['vehicles'], queryFn: () => listVehicles() })
+  const { data: vehicles = [] } = useQuery({
+    queryKey: ['vehicles'],
+    queryFn: () => listVehicles(),
+  })
 
   return (
     <div>
       <PageHeader
         title="Customers"
-        subtitle="Customer profiles with mobile duplicate detection, types, tags, and linked vehicles."
+        subtitle="Tap a row for full profile. Edit contact, status, and commercial details."
         actions={
-          <Link to="/customers/new">
-            <Button>
-              <Plus className="h-4 w-4" />
-              New customer
-            </Button>
-          </Link>
+          canWrite ? (
+            <Link to="/customers/new">
+              <Button>
+                <Plus className="h-4 w-4" />
+                New customer
+              </Button>
+            </Link>
+          ) : undefined
         }
       />
 
@@ -50,29 +59,34 @@ export function CustomersPage() {
               <th className="px-4 py-3 font-medium">Vehicles</th>
               <th className="px-4 py-3 font-medium">Status</th>
               <th className="px-4 py-3 font-medium">Created</th>
+              <th className="px-4 py-3 font-medium text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-steel-100">
             {isLoading && (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-steel-500">
+                <td colSpan={7} className="px-4 py-8 text-steel-500">
                   Loading…
                 </td>
               </tr>
             )}
             {!isLoading && customers.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-steel-500">
+                <td colSpan={7} className="px-4 py-8 text-steel-500">
                   No customers found.
                 </td>
               </tr>
             )}
             {customers.map((c) => (
-              <tr key={c.id} className="hover:bg-steel-50/70">
+              <tr
+                key={c.id}
+                className="cursor-pointer hover:bg-steel-50/70"
+                onClick={() => navigate(`/customers/${c.id}`)}
+              >
                 <td className="px-4 py-3">
-                  <Link to={`/customers/${c.id}`} className="font-medium text-steel-900 hover:underline">
+                  <p className="font-medium text-steel-900">
                     {fullName(c.firstName, c.secondName)}
-                  </Link>
+                  </p>
                   <p className="font-mono text-xs text-steel-500">{c.customerNumber}</p>
                 </td>
                 <td className="px-4 py-3">
@@ -84,11 +98,40 @@ export function CustomersPage() {
                   {vehicles.filter((v) => v.customerId === c.id).length}
                 </td>
                 <td className="px-4 py-3">
-                  <Badge tone={c.status === 'active' ? 'green' : c.status === 'blacklisted' ? 'red' : 'slate'}>
+                  <Badge
+                    tone={
+                      c.status === 'active'
+                        ? 'green'
+                        : c.status === 'blacklisted'
+                          ? 'red'
+                          : 'slate'
+                    }
+                  >
                     {c.status}
                   </Badge>
                 </td>
                 <td className="px-4 py-3 text-steel-500">{formatDate(c.createdAt)}</td>
+                <td
+                  className="px-4 py-3 text-right"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="inline-flex gap-1">
+                    <Link to={`/customers/${c.id}`}>
+                      <Button size="sm" variant="secondary">
+                        <Eye className="h-3.5 w-3.5" />
+                        View
+                      </Button>
+                    </Link>
+                    {canWrite && (
+                      <Link to={`/customers/${c.id}/edit`}>
+                        <Button size="sm" variant="secondary">
+                          <Pencil className="h-3.5 w-3.5" />
+                          Edit
+                        </Button>
+                      </Link>
+                    )}
+                  </div>
+                </td>
               </tr>
             ))}
           </tbody>

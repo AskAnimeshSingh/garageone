@@ -16,6 +16,12 @@ export class AccountingController {
     return this.accounting.listInvoices(user.branchId);
   }
 
+  @Get('invoices/:id')
+  @RequirePermissions('accounting:read')
+  getInvoice(@CurrentUser() user: RequestUser, @Param('id') id: string) {
+    return this.accounting.getInvoice(user.branchId, id);
+  }
+
   @Post('invoices')
   @RequirePermissions('accounting:write')
   createInvoice(
@@ -30,8 +36,18 @@ export class AccountingController {
   createFromRepairOrder(
     @CurrentUser() user: RequestUser,
     @Param('roId') roId: string,
+    @Body() body?: { email?: boolean },
   ) {
-    return this.accounting.createInvoiceFromRepairOrder(user.branchId, roId);
+    return this.accounting.createInvoiceFromRepairOrder(user.branchId, roId, {
+      autoEmail: body?.email !== false,
+      tenantId: user.tenantId,
+    });
+  }
+
+  @Post('invoices/:id/email')
+  @RequirePermissions('accounting:write')
+  emailInvoice(@CurrentUser() user: RequestUser, @Param('id') id: string) {
+    return this.accounting.emailInvoice(user.branchId, id, user.tenantId);
   }
 
   @Post('invoices/:id/payments')

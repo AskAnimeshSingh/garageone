@@ -1,4 +1,5 @@
-import { http, unwrap } from '@/shared/api/http'
+import axios from 'axios'
+import { ApiError, http, unwrap } from '@/shared/api/http'
 import type {
   AccountingSummary,
   Campaign,
@@ -34,8 +35,31 @@ export async function issuePart(input: {
   return unwrap(http.post<IssuePartResult>('/parts/issue', input))
 }
 
-export async function createInvoiceFromRepairOrder(repairOrderId: string) {
-  return unwrap(http.post<Invoice>(`/invoices/from-repair-order/${repairOrderId}`))
+export async function createInvoiceFromRepairOrder(
+  repairOrderId: string,
+  opts?: { email?: boolean },
+) {
+  return unwrap(
+    http.post<Invoice>(`/invoices/from-repair-order/${repairOrderId}`, {
+      email: opts?.email !== false,
+    }),
+  )
+}
+
+export async function getInvoice(id: string) {
+  return unwrap(http.get<Invoice>(`/invoices/${id}`))
+}
+
+export async function emailInvoice(id: string) {
+  return unwrap(
+    http.post<{
+      ok: boolean
+      to: string
+      message: string
+      messageId?: string
+      invoice: Invoice
+    }>(`/invoices/${id}/email`),
+  )
 }
 
 export type OperationsReport = {
@@ -64,8 +88,102 @@ export type OperationsReport = {
   }>
 }
 
+export type ReportFilterKey =
+  | 'dateFrom'
+  | 'dateTo'
+  | 'status'
+  | 'advisorName'
+  | 'serviceType'
+  | 'paymentType'
+  | 'location'
+  | 'department'
+  | 'channel'
+  | 'invoiceStatus'
+  | 'customerStatus'
+  | 'stage'
+
+export type ReportDefinition = {
+  type: string
+  module: 'operations' | 'parts' | 'accounting' | 'hr' | 'crm'
+  title: string
+  description: string
+  filters: ReportFilterKey[]
+}
+
+export type ReportFilters = Partial<Record<ReportFilterKey, string>>
+
+export type ReportResult = {
+  type: string
+  module: string
+  title: string
+  generatedAt: string
+  filtersApplied: Record<string, string>
+  columns: Array<{ key: string; label: string; align?: 'left' | 'right' }>
+  rows: Array<Record<string, string | number | boolean | null | undefined>>
+  summary: Array<{ label: string; value: string | number }>
+}
+
 export async function getOperationsReport() {
   return unwrap(http.get<OperationsReport>('/reports/operations'))
+}
+
+export async function getReportCatalog() {
+  return unwrap(http.get<ReportDefinition[]>('/reports/catalog'))
+}
+
+export async function runReport(type: string, filters: ReportFilters = {}) {
+  return unwrap(
+    http.get<ReportResult>(`/reports/${type}`, {
+      params: Object.fromEntries(
+        Object.entries(filters).filter(([, v]) => v !== undefined && v !== ''),
+      ),
+    }),
+  )
+}
+
+export async function downloadReport(
+  type: string,
+  format: 'pdf' | 'xlsx',
+  filters: ReportFilters = {},
+) {
+  try {
+    const response = await http.get<Blob>(`/reports/${type}/export`, {
+      params: {
+        format,
+        ...Object.fromEntries(
+          Object.entries(filters).filter(([, v]) => v !== undefined && v !== ''),
+        ),
+      },
+      responseType: 'blob',
+    })
+    const disposition = String(response.headers['content-disposition'] ?? '')
+    const match = /filename="?([^"]+)"?/i.exec(disposition)
+    const filename =
+      match?.[1] ?? `garageone-${type}.${format === 'pdf' ? 'pdf' : 'xlsx'}`
+    const url = URL.createObjectURL(response.data)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+  } catch (e) {
+    if (axios.isAxiosError(e) && e.response?.data instanceof Blob) {
+      const text = await e.response.data.text()
+      try {
+        const parsed = JSON.parse(text) as { message?: string | string[] }
+        const msg = Array.isArray(parsed.message)
+          ? parsed.message.join(', ')
+          : parsed.message
+        throw new ApiError(msg || 'Export failed', e.response.status)
+      } catch (inner) {
+        if (inner instanceof ApiError) throw inner
+        throw new ApiError(text || 'Export failed', e.response.status)
+      }
+    }
+    throw e
+  }
 }
 
 export type AuditLogEntry = {
@@ -80,12 +198,34 @@ export type AuditLogEntry = {
   createdAt: string
 }
 
-export async function listAuditLogs(limit = 100) {
-  return unwrap(http.get<AuditLogEntry[]>('/audit-logs', { params: { limit } }))
+export async function listAuditLogs(
+  limit = 100,
+  filters: {
+    userId?: string
+    action?: string
+    entity?: string
+    dateFrom?: string
+    dateTo?: string
+  } = {},
+) {
+  return unwrap(
+    http.get<AuditLogEntry[]>('/audit-logs', {
+      params: {
+        limit,
+        ...Object.fromEntries(
+          Object.entries(filters).filter(([, v]) => v !== undefined && v !== ''),
+        ),
+      },
+    }),
+  )
 }
 
 export async function listParts() {
   return unwrap(http.get<SparePart[]>('/parts'))
+}
+
+export async function getPart(id: string) {
+  return unwrap(http.get<SparePart>(`/parts/${id}`))
 }
 
 export async function createPart(input: Omit<SparePart, 'id' | 'createdAt' | 'updatedAt'>) {
@@ -100,8 +240,19 @@ export async function listSuppliers() {
   return unwrap(http.get<Supplier[]>('/suppliers'))
 }
 
+export async function getSupplier(id: string) {
+  return unwrap(http.get<Supplier>(`/suppliers/${id}`))
+}
+
 export async function createSupplier(input: Omit<Supplier, 'id' | 'createdAt' | 'updatedAt'>) {
   return unwrap(http.post<Supplier>('/suppliers', input))
+}
+
+export async function updateSupplier(
+  id: string,
+  patch: Partial<Omit<Supplier, 'id' | 'createdAt' | 'updatedAt'>>,
+) {
+  return unwrap(http.patch<Supplier>(`/suppliers/${id}`, patch))
 }
 
 export async function listPurchaseOrders() {
@@ -157,6 +308,10 @@ export async function listEmployees() {
   return unwrap(http.get<Employee[]>('/employees'))
 }
 
+export async function getEmployee(id: string) {
+  return unwrap(http.get<Employee>(`/employees/${id}`))
+}
+
 export async function createEmployee(input: {
   name: string
   role: string
@@ -174,6 +329,13 @@ export async function createEmployee(input: {
   bankIban?: string
 }) {
   return unwrap(http.post<Employee>('/employees', input))
+}
+
+export async function updateEmployee(
+  id: string,
+  patch: Partial<Employee> & { employmentType?: string; isActive?: boolean },
+) {
+  return unwrap(http.patch<Employee>(`/employees/${id}`, patch))
 }
 
 export async function listAttendance() {
@@ -211,6 +373,10 @@ export async function updateLeaveRequest(id: string, patch: { status?: string; r
 
 export async function listLeads() {
   return unwrap(http.get<Lead[]>('/leads'))
+}
+
+export async function getLead(id: string) {
+  return unwrap(http.get<Lead>(`/leads/${id}`))
 }
 
 export async function createLead(input: {
@@ -269,6 +435,8 @@ export type StaffUser = {
   email: string
   name: string
   role: import('@/shared/types').UserRole
+  roleId: string | null
+  roleName: string | null
   branchId: string
   branchName: string
   tenantId: string
@@ -279,6 +447,20 @@ export type StaffUser = {
   isProtected?: boolean
 }
 
+export type RoleDefinition = {
+  id: string
+  tenantId: string
+  name: string
+  description: string
+  key: string | null
+  permissions: string[]
+  isSystem: boolean
+  isActive: boolean
+  userCount: number
+  createdAt: string
+  updatedAt: string
+}
+
 export async function listStaffUsers() {
   return unwrap(http.get<StaffUser[]>('/users'))
 }
@@ -287,7 +469,9 @@ export async function createStaffUser(input: {
   email: string
   password: string
   name: string
-  role: string
+  role?: string
+  roleId?: string
+  branchId?: string
   isActive?: boolean
 }) {
   return unwrap(http.post<StaffUser>('/users', input))
@@ -295,7 +479,47 @@ export async function createStaffUser(input: {
 
 export async function updateStaffUser(
   id: string,
-  patch: { name?: string; role?: string; isActive?: boolean; password?: string },
+  patch: {
+    name?: string
+    email?: string
+    role?: string
+    roleId?: string
+    branchId?: string
+    isActive?: boolean
+    password?: string
+  },
 ) {
   return unwrap(http.patch<StaffUser>(`/users/${id}`, patch))
+}
+
+export async function deleteStaffUser(id: string) {
+  return unwrap(http.delete<{ deleted: boolean }>(`/users/${id}`))
+}
+
+export async function listRoles() {
+  return unwrap(http.get<RoleDefinition[]>('/roles'))
+}
+
+export async function createRole(input: {
+  name: string
+  description?: string
+  permissions: string[]
+}) {
+  return unwrap(http.post<RoleDefinition>('/roles', input))
+}
+
+export async function updateRole(
+  id: string,
+  patch: {
+    name?: string
+    description?: string
+    permissions?: string[]
+    isActive?: boolean
+  },
+) {
+  return unwrap(http.patch<RoleDefinition>(`/roles/${id}`, patch))
+}
+
+export async function deleteRole(id: string) {
+  return unwrap(http.delete<{ deleted: boolean }>(`/roles/${id}`))
 }

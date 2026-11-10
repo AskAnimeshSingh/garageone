@@ -2,6 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
+import { resolvePermissions } from '../common/rbac/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import type { JwtPayload, RequestUser } from './auth.types';
 
@@ -21,6 +22,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(payload: JwtPayload): Promise<RequestUser> {
     const user = await this.prisma.user.findFirst({
       where: { id: payload.sub, isActive: true },
+      include: { roleDefinition: true },
     });
     if (!user) throw new UnauthorizedException();
     return {
@@ -28,8 +30,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       email: user.email,
       name: user.name,
       role: user.role,
+      roleId: user.roleId,
       branchId: user.branchId,
       tenantId: user.tenantId,
+      permissions: resolvePermissions(user.role, user.roleDefinition?.permissions),
     };
   }
 }

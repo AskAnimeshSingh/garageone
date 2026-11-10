@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
+import { Eye, Pencil } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import {
   createAttendance,
@@ -18,11 +20,16 @@ import { Button } from '@/shared/components/ui/Button'
 import { Badge } from '@/shared/components/ui/Badge'
 import { formatDate } from '@/shared/utils/format'
 import { getApiErrorMessage } from '@/shared/api/http'
+import { usePermissions } from '@/shared/hooks/usePermissions'
+import { MediaAttachments } from '@/shared/components/media/MediaAttachments'
 import { useState } from 'react'
 
 export function HrPage() {
   const qc = useQueryClient()
+  const { can } = usePermissions()
+  const canWrite = can('hr:write')
   const [error, setError] = useState('')
+  const [docsEmployeeId, setDocsEmployeeId] = useState<string | null>(null)
 
   const { data: employees = [] } = useQuery({ queryKey: ['employees'], queryFn: listEmployees })
   const { data: attendance = [] } = useQuery({ queryKey: ['attendance'], queryFn: listAttendance })
@@ -200,11 +207,49 @@ export function HrPage() {
         <Card title="Employees">
           <ul className="divide-y divide-steel-100 text-sm">
             {employees.map((e) => (
-              <li key={e.id} className="flex justify-between py-2">
-                <span>
-                  {e.name} <span className="text-steel-500">({e.role})</span>
-                </span>
-                <span className="font-mono text-xs text-steel-500">{e.employeeNumber}</span>
+              <li key={e.id} className="py-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    {e.name} <span className="text-steel-500">({e.role})</span>
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs text-steel-500">{e.employeeNumber}</span>
+                    <Link to={`/hr/employees/${e.id}`}>
+                      <Button size="sm" variant="secondary" type="button">
+                        <Eye className="h-3.5 w-3.5" />
+                        View
+                      </Button>
+                    </Link>
+                    {canWrite && (
+                      <Link to={`/hr/employees/${e.id}/edit`}>
+                        <Button size="sm" variant="secondary" type="button">
+                          <Pencil className="h-3.5 w-3.5" />
+                          Edit
+                        </Button>
+                      </Link>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      type="button"
+                      onClick={() =>
+                        setDocsEmployeeId((id) => (id === e.id ? null : e.id))
+                      }
+                    >
+                      Docs
+                    </Button>
+                  </div>
+                </div>
+                {docsEmployeeId === e.id && (
+                  <div className="mt-3">
+                    <MediaAttachments
+                      entityType="employee"
+                      entityId={e.id}
+                      label="Employee documents (visa, license, contracts)"
+                      compact
+                    />
+                  </div>
+                )}
               </li>
             ))}
           </ul>

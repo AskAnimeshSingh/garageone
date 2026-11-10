@@ -19,8 +19,19 @@ export class CreateUserDto {
   @IsString()
   name!: string;
 
+  @IsOptional()
   @IsEnum(UserRole)
-  role!: UserRole;
+  role?: UserRole;
+
+  /** Prefer assigning via Role.id (system or custom). */
+  @IsOptional()
+  @IsString()
+  roleId?: string;
+
+  /** Target branch for the new user (required when Super Admin creates a branch admin). */
+  @IsOptional()
+  @IsString()
+  branchId?: string;
 
   @IsOptional()
   @IsBoolean()

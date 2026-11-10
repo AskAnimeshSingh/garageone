@@ -56,7 +56,7 @@ export class RepairOrdersController {
     @Param('id') id: string,
     @Body() dto: UpdateJobStatusDto,
   ) {
-    return this.repairOrders.updateStatus(user.branchId, id, dto);
+    return this.repairOrders.updateStatus(user.branchId, user.tenantId, id, dto);
   }
 
   @Post(':id/gate-pass')

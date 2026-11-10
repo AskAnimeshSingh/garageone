@@ -13,24 +13,37 @@ import { VehicleFormPage } from '@/modules/vehicles/pages/VehicleFormPage'
 import { VehicleDetailPage } from '@/modules/vehicles/pages/VehicleDetailPage'
 import { BookingsPage } from '@/modules/bookings/pages/BookingsPage'
 import { BookingFormPage } from '@/modules/bookings/pages/BookingFormPage'
+import { BookingDetailPage } from '@/modules/bookings/pages/BookingDetailPage'
 import { RepairOrdersPage } from '@/modules/repair-orders/pages/RepairOrdersPage'
 import { RepairOrderFormPage } from '@/modules/repair-orders/pages/RepairOrderFormPage'
 import { RepairOrderDetailPage } from '@/modules/repair-orders/pages/RepairOrderDetailPage'
 import { EstimationsPage } from '@/modules/estimations/pages/EstimationsPage'
 import { EstimationFormPage } from '@/modules/estimations/pages/EstimationFormPage'
+import { EstimationDetailPage } from '@/modules/estimations/pages/EstimationDetailPage'
 import { InspectionsPage } from '@/modules/inspections/pages/InspectionsPage'
 import { InspectionFormPage } from '@/modules/inspections/pages/InspectionFormPage'
+import { InspectionDetailPage } from '@/modules/inspections/pages/InspectionDetailPage'
 import { PartsPage } from '@/modules/parts/pages/PartsPage'
 import { PartFormPage } from '@/modules/parts/pages/PartFormPage'
 import { SuppliersPage } from '@/modules/parts/pages/SuppliersPage'
 import { PurchaseOrdersPage } from '@/modules/parts/pages/PurchaseOrdersPage'
 import { AccountingPage } from '@/modules/accounting/pages/AccountingPage'
 import { HrPage } from '@/modules/hr/pages/HrPage'
+import { EmployeeDetailPage } from '@/modules/hr/pages/EmployeeDetailPage'
+import { EmployeeFormPage } from '@/modules/hr/pages/EmployeeFormPage'
 import { CrmPage } from '@/modules/crm/pages/CrmPage'
 import { SecuritySettingsPage } from '@/modules/settings/pages/SecuritySettingsPage'
+import { SystemSettingsPage } from '@/modules/settings/pages/SystemSettingsPage'
 import { UsersPage } from '@/modules/users/pages/UsersPage'
+import { RolesPage } from '@/modules/users/pages/RolesPage'
 import { ReportsPage } from '@/modules/reports/pages/ReportsPage'
 import { AuditLogsPage } from '@/modules/settings/pages/AuditLogsPage'
+import { PlatformConsolePage } from '@/modules/platform/pages/PlatformConsolePage'
+import { JobBoardPage } from '@/modules/repair-orders/pages/JobBoardPage'
+import { NotificationsPage } from '@/modules/notifications/pages/NotificationsPage'
+import { TechniciansPage } from '@/modules/technicians/pages/TechniciansPage'
+import { TechnicianDetailPage } from '@/modules/technicians/pages/TechnicianDetailPage'
+import { TechnicianFormPage } from '@/modules/technicians/pages/TechnicianFormPage'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -52,6 +65,7 @@ export default function App() {
               <Route element={<PermissionRoute anyOf={['dashboard:view']} />}>
                 <Route index element={<DashboardPage />} />
                 <Route path="reports" element={<ReportsPage />} />
+                <Route path="notifications" element={<NotificationsPage />} />
               </Route>
 
               <Route element={<PermissionRoute anyOf={['customers:read']} />}>
@@ -60,6 +74,7 @@ export default function App() {
               </Route>
               <Route element={<PermissionRoute anyOf={['customers:write']} />}>
                 <Route path="customers/new" element={<CustomerFormPage />} />
+                <Route path="customers/:id/edit" element={<CustomerFormPage />} />
               </Route>
 
               <Route element={<PermissionRoute anyOf={['vehicles:read']} />}>
@@ -68,17 +83,21 @@ export default function App() {
               </Route>
               <Route element={<PermissionRoute anyOf={['vehicles:write']} />}>
                 <Route path="vehicles/new" element={<VehicleFormPage />} />
+                <Route path="vehicles/:id/edit" element={<VehicleFormPage />} />
               </Route>
 
               <Route element={<PermissionRoute anyOf={['bookings:read']} />}>
                 <Route path="bookings" element={<BookingsPage />} />
+                <Route path="bookings/:id" element={<BookingDetailPage />} />
               </Route>
               <Route element={<PermissionRoute anyOf={['bookings:write']} />}>
                 <Route path="bookings/new" element={<BookingFormPage />} />
+                <Route path="bookings/:id/edit" element={<BookingFormPage />} />
               </Route>
 
               <Route element={<PermissionRoute anyOf={['repair_orders:read']} />}>
                 <Route path="repair-orders" element={<RepairOrdersPage />} />
+                <Route path="job-board" element={<JobBoardPage />} />
                 <Route path="repair-orders/:id" element={<RepairOrderDetailPage />} />
               </Route>
               <Route element={<PermissionRoute anyOf={['repair_orders:write']} />}>
@@ -87,16 +106,20 @@ export default function App() {
 
               <Route element={<PermissionRoute anyOf={['estimations:read']} />}>
                 <Route path="estimations" element={<EstimationsPage />} />
+                <Route path="estimations/:id" element={<EstimationDetailPage />} />
               </Route>
               <Route element={<PermissionRoute anyOf={['estimations:write']} />}>
                 <Route path="estimations/new" element={<EstimationFormPage />} />
+                <Route path="estimations/:id/edit" element={<EstimationFormPage />} />
               </Route>
 
               <Route element={<PermissionRoute anyOf={['inspections:read']} />}>
                 <Route path="inspections" element={<InspectionsPage />} />
+                <Route path="inspections/:id" element={<InspectionDetailPage />} />
               </Route>
               <Route element={<PermissionRoute anyOf={['inspections:write']} />}>
                 <Route path="inspections/new" element={<InspectionFormPage />} />
+                <Route path="inspections/:id/edit" element={<InspectionFormPage />} />
               </Route>
 
               <Route element={<PermissionRoute anyOf={['parts:read']} />}>
@@ -104,6 +127,7 @@ export default function App() {
               </Route>
               <Route element={<PermissionRoute anyOf={['parts:write']} />}>
                 <Route path="parts/new" element={<PartFormPage />} />
+                <Route path="parts/:id/edit" element={<PartFormPage />} />
               </Route>
               <Route element={<PermissionRoute anyOf={['suppliers:read']} />}>
                 <Route path="suppliers" element={<SuppliersPage />} />
@@ -117,16 +141,33 @@ export default function App() {
               </Route>
               <Route element={<PermissionRoute anyOf={['hr:read']} />}>
                 <Route path="hr" element={<HrPage />} />
+                <Route path="hr/employees/:id" element={<EmployeeDetailPage />} />
+              </Route>
+              <Route element={<PermissionRoute anyOf={['hr:write']} />}>
+                <Route path="hr/employees/:id/edit" element={<EmployeeFormPage />} />
+              </Route>
+              <Route element={<PermissionRoute anyOf={['technicians:read']} />}>
+                <Route path="technicians" element={<TechniciansPage />} />
+                <Route path="technicians/:id" element={<TechnicianDetailPage />} />
+              </Route>
+              <Route element={<PermissionRoute anyOf={['technicians:write']} />}>
+                <Route path="technicians/new" element={<TechnicianFormPage />} />
+                <Route path="technicians/:id/edit" element={<TechnicianFormPage />} />
               </Route>
               <Route element={<PermissionRoute anyOf={['crm:read']} />}>
                 <Route path="crm" element={<CrmPage />} />
               </Route>
               <Route element={<PermissionRoute anyOf={['users:read']} />}>
                 <Route path="users" element={<UsersPage />} />
+                <Route path="roles" element={<RolesPage />} />
                 <Route path="settings/audit" element={<AuditLogsPage />} />
               </Route>
               <Route element={<PermissionRoute anyOf={['settings:security']} />}>
                 <Route path="settings/security" element={<SecuritySettingsPage />} />
+              </Route>
+              <Route element={<PermissionRoute anyOf={['platform:admin']} />}>
+                <Route path="admin" element={<PlatformConsolePage />} />
+                <Route path="settings/system" element={<SystemSettingsPage />} />
               </Route>
             </Route>
           </Route>

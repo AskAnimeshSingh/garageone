@@ -1,21 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
-import { Plus } from 'lucide-react'
-import {
-  convertBookingToRo,
-  listBookings,
-} from '@/shared/api/workshopApi'
+import { Link, useNavigate } from 'react-router-dom'
+import { Eye, Pencil, Plus } from 'lucide-react'
+import { convertBookingToRo, listBookings } from '@/shared/api/workshopApi'
 import { useCustomerVehicleMaps } from '@/shared/hooks/useCustomerVehicleMaps'
+import { usePermissions } from '@/shared/hooks/usePermissions'
 import { PageHeader } from '@/shared/components/ui/PageHeader'
 import { Button } from '@/shared/components/ui/Button'
 import { Badge } from '@/shared/components/ui/Badge'
 import { useAuthStore } from '@/shared/stores/authStore'
 import { fullName } from '@/shared/utils/format'
+import { getApiErrorMessage } from '@/shared/api/http'
 import { useState } from 'react'
 
 export function BookingsPage() {
   const user = useAuthStore((s) => s.user)!
+  const navigate = useNavigate()
   const qc = useQueryClient()
+  const { can } = usePermissions()
+  const canWrite = can('bookings:write')
   const { data: bookings = [], isLoading } = useQuery({
     queryKey: ['bookings'],
     queryFn: listBookings,
@@ -31,30 +33,32 @@ export function BookingsPage() {
         creator: user,
       }),
     onSuccess: (result) => {
-      qc.invalidateQueries({ queryKey: ['bookings'] })
-      qc.invalidateQueries({ queryKey: ['repair-orders'] })
-      qc.invalidateQueries({ queryKey: ['dashboard'] })
+      void qc.invalidateQueries({ queryKey: ['bookings'] })
+      void qc.invalidateQueries({ queryKey: ['repair-orders'] })
+      void qc.invalidateQueries({ queryKey: ['dashboard'] })
       const wip =
         result.wipWarnings.length > 0
           ? ` WIP warning: ${result.wipWarnings.map((w) => w.roNumber).join(', ')} still open.`
           : ''
       setMessage(`Converted to ${result.repairOrder.roNumber}.${wip}`)
     },
-    onError: (e: Error) => setMessage(e.message),
+    onError: (e) => setMessage(getApiErrorMessage(e)),
   })
 
   return (
     <div>
       <PageHeader
         title="Bookings"
-        subtitle="Search customer/vehicle, schedule with advisor, then convert to RO after customer presence is confirmed."
+        subtitle="Tap a row for full detail. Edit schedule before conversion to RO."
         actions={
-          <Link to="/bookings/new">
-            <Button>
-              <Plus className="h-4 w-4" />
-              New booking
-            </Button>
-          </Link>
+          canWrite ? (
+            <Link to="/bookings/new">
+              <Button>
+                <Plus className="h-4 w-4" />
+                New booking
+              </Button>
+            </Link>
+          ) : undefined
         }
       />
 
@@ -73,7 +77,7 @@ export function BookingsPage() {
               <th className="px-4 py-3 font-medium">Schedule</th>
               <th className="px-4 py-3 font-medium">Advisor</th>
               <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-4 py-3 font-medium">Actions</th>
+              <th className="px-4 py-3 font-medium text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-steel-100">
@@ -87,8 +91,13 @@ export function BookingsPage() {
             {bookings.map((b) => {
               const c = getCustomer(b.customerId)
               const v = getVehicle(b.vehicleId)
+              const editable = b.status !== 'converted' && b.status !== 'cancelled'
               return (
-                <tr key={b.id}>
+                <tr
+                  key={b.id}
+                  className="cursor-pointer hover:bg-steel-50/80"
+                  onClick={() => navigate(`/bookings/${b.id}`)}
+                >
                   <td className="px-4 py-3">
                     <p className="font-mono text-xs font-medium">{b.bookingNumber}</p>
                     <p className="text-xs text-steel-500">{b.notes || '—'}</p>
@@ -116,27 +125,44 @@ export function BookingsPage() {
                       {b.status}
                     </Badge>
                   </td>
-                  <td className="px-4 py-3">
-                    {b.status !== 'converted' && b.status !== 'cancelled' ? (
-                      <Button
-                        size="sm"
-                        variant="accent"
-                        disabled={convert.isPending}
-                        onClick={() => {
-                          if (
-                            confirm(
-                              'Confirm customer is inside the workshop and convert this booking to a Repair Order?',
-                            )
-                          ) {
-                            convert.mutate(b.id)
-                          }
-                        }}
-                      >
-                        Convert → RO
-                      </Button>
-                    ) : (
-                      <span className="text-xs text-steel-400">—</span>
-                    )}
+                  <td
+                    className="px-4 py-3 text-right"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="inline-flex flex-wrap justify-end gap-1">
+                      <Link to={`/bookings/${b.id}`}>
+                        <Button size="sm" variant="secondary">
+                          <Eye className="h-3.5 w-3.5" />
+                          View
+                        </Button>
+                      </Link>
+                      {canWrite && editable && (
+                        <Link to={`/bookings/${b.id}/edit`}>
+                          <Button size="sm" variant="secondary">
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </Button>
+                        </Link>
+                      )}
+                      {canWrite && editable && (
+                        <Button
+                          size="sm"
+                          variant="accent"
+                          disabled={convert.isPending}
+                          onClick={() => {
+                            if (
+                              confirm(
+                                'Confirm customer is inside the workshop and convert this booking to a Repair Order?',
+                              )
+                            ) {
+                              convert.mutate(b.id)
+                            }
+                          }}
+                        >
+                          Convert → RO
+                        </Button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               )

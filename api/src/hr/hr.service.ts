@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
 import { CreateAttendanceDto } from './dto/create-attendance.dto';
 import { CreateLeaveRequestDto } from './dto/create-leave-request.dto';
+import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import { UpdateLeaveRequestDto } from './dto/update-leave-request.dto';
 
 @Injectable()
@@ -17,6 +18,62 @@ export class HrService {
       orderBy: { employeeNumber: 'asc' },
     });
     return rows.map((e) => this.mapEmployee(e));
+  }
+
+  async getEmployee(branchId: string, id: string) {
+    const row = await this.prisma.employee.findFirst({
+      where: { id, branchId },
+    });
+    if (!row) throw new NotFoundException('Employee not found');
+    return this.mapEmployee(row);
+  }
+
+  async updateEmployee(branchId: string, id: string, dto: UpdateEmployeeDto) {
+    const existing = await this.prisma.employee.findFirst({
+      where: { id, branchId },
+    });
+    if (!existing) throw new NotFoundException('Employee not found');
+
+    const row = await this.prisma.employee.update({
+      where: { id },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name } : {}),
+        ...(dto.role !== undefined ? { role: dto.role } : {}),
+        ...(dto.department !== undefined ? { department: dto.department } : {}),
+        ...(dto.employmentType !== undefined
+          ? {
+              employmentType: enumFromApi<EmploymentType>(
+                dto.employmentType,
+                Object.values(EmploymentType),
+              ),
+            }
+          : {}),
+        ...(dto.joiningDate !== undefined
+          ? { joiningDate: new Date(dto.joiningDate) }
+          : {}),
+        ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
+        ...(dto.email !== undefined ? { email: dto.email } : {}),
+        ...(dto.nationalId !== undefined ? { nationalId: dto.nationalId } : {}),
+        ...(dto.visaExpiry !== undefined
+          ? { visaExpiry: dto.visaExpiry ? new Date(dto.visaExpiry) : null }
+          : {}),
+        ...(dto.licenseExpiry !== undefined
+          ? {
+              licenseExpiry: dto.licenseExpiry
+                ? new Date(dto.licenseExpiry)
+                : null,
+            }
+          : {}),
+        ...(dto.baseSalary !== undefined ? { baseSalary: dto.baseSalary } : {}),
+        ...(dto.emergencyContact !== undefined
+          ? { emergencyContact: dto.emergencyContact }
+          : {}),
+        ...(dto.skills !== undefined ? { skills: dto.skills } : {}),
+        ...(dto.bankIban !== undefined ? { bankIban: dto.bankIban } : {}),
+        ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+      },
+    });
+    return this.mapEmployee(row);
   }
 
   async createEmployee(branchId: string, dto: CreateEmployeeDto) {

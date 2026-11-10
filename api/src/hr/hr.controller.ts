@@ -5,6 +5,7 @@ import type { RequestUser } from '../auth/auth.types';
 import { CreateAttendanceDto } from './dto/create-attendance.dto';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
 import { CreateLeaveRequestDto } from './dto/create-leave-request.dto';
+import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import { UpdateLeaveRequestDto } from './dto/update-leave-request.dto';
 import { HrService } from './hr.service';
 
@@ -18,6 +19,12 @@ export class HrController {
     return this.hr.listEmployees(user.branchId);
   }
 
+  @Get('employees/:id')
+  @RequirePermissions('hr:read')
+  getEmployee(@CurrentUser() user: RequestUser, @Param('id') id: string) {
+    return this.hr.getEmployee(user.branchId, id);
+  }
+
   @Post('employees')
   @RequirePermissions('hr:write')
   createEmployee(
@@ -25,6 +32,16 @@ export class HrController {
     @Body() dto: CreateEmployeeDto,
   ) {
     return this.hr.createEmployee(user.branchId, dto);
+  }
+
+  @Patch('employees/:id')
+  @RequirePermissions('hr:write')
+  updateEmployee(
+    @CurrentUser() user: RequestUser,
+    @Param('id') id: string,
+    @Body() dto: UpdateEmployeeDto,
+  ) {
+    return this.hr.updateEmployee(user.branchId, id, dto);
   }
 
   @Get('attendance')

@@ -6,6 +6,7 @@ import {
   Prisma,
   TechnicianStatus,
 } from '@prisma/client';
+import { AccountingService } from '../accounting/accounting.service';
 import { enumFromApi } from '../common/enum.util';
 import {
   mapCustomer,
@@ -79,6 +80,7 @@ export class RepairOrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeGateway,
+    private readonly accounting: AccountingService,
   ) {}
 
   async list(branchId: string, query = '') {
@@ -334,7 +336,12 @@ export class RepairOrdersService {
     return mapRepairOrder(ro);
   }
 
-  async updateStatus(branchId: string, id: string, dto: UpdateJobStatusDto) {
+  async updateStatus(
+    branchId: string,
+    tenantId: string,
+    id: string,
+    dto: UpdateJobStatusDto,
+  ) {
     const existing = await this.prisma.repairOrder.findFirst({
       where: { id, branchId },
     });
@@ -358,13 +365,49 @@ export class RepairOrdersService {
                 ? 100
                 : 100);
 
+    const note = dto.note?.trim();
+    const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    const noteLine = note
+      ? `[${stamp} · ${status.toLowerCase().replace(/_/g, ' ')}] ${note}`
+      : '';
+
     const ro = await this.prisma.repairOrder.update({
       where: { id },
-      data: { status, percentComplete: percent },
+      data: {
+        status,
+        percentComplete: percent,
+        ...(dto.odometerOut != null ? { odometerOut: dto.odometerOut } : {}),
+        ...(noteLine
+          ? {
+              internalNotes: existing.internalNotes
+                ? `${existing.internalNotes}\n${noteLine}`
+                : noteLine,
+            }
+          : {}),
+      },
       include: roInclude,
     });
     this.realtime.emitJobStatus(branchId, mapRepairOrder(ro));
-    return mapRepairOrder(ro);
+
+    // Auto-generate invoice + email customer when job is ready / delivered
+    let billing:
+      | Awaited<ReturnType<AccountingService['ensureInvoiceOnCompletion']>>
+      | undefined;
+    try {
+      billing = await this.accounting.ensureInvoiceOnCompletion({
+        branchId,
+        tenantId,
+        repairOrderId: id,
+        status,
+      });
+    } catch {
+      billing = undefined;
+    }
+
+    return {
+      ...mapRepairOrder(ro),
+      billing,
+    };
   }
 
   private async syncTechnicians(

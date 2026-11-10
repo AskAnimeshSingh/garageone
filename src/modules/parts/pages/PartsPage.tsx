@@ -1,13 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Eye, Pencil, Plus } from 'lucide-react'
 import { listParts } from '@/shared/api/adminApi'
+import { usePermissions } from '@/shared/hooks/usePermissions'
 import { PageHeader } from '@/shared/components/ui/PageHeader'
 import { Button } from '@/shared/components/ui/Button'
 import { Badge } from '@/shared/components/ui/Badge'
 import { formatCurrency } from '@/shared/utils/format'
 
 export function PartsPage() {
+  const navigate = useNavigate()
+  const { can } = usePermissions()
+  const canWrite = can('parts:write')
   const { data: parts = [], isLoading } = useQuery({
     queryKey: ['parts'],
     queryFn: listParts,
@@ -21,12 +25,14 @@ export function PartsPage() {
         title="Spare parts inventory"
         subtitle="Track stock levels, reorder points, and selling prices."
         actions={
-          <Link to="/parts/new">
-            <Button>
-              <Plus className="h-4 w-4" />
-              New part
-            </Button>
-          </Link>
+          canWrite ? (
+            <Link to="/parts/new">
+              <Button>
+                <Plus className="h-4 w-4" />
+                New part
+              </Button>
+            </Link>
+          ) : undefined
         }
       />
 
@@ -45,18 +51,23 @@ export function PartsPage() {
               <th className="px-4 py-3 font-medium">Location</th>
               <th className="px-4 py-3 font-medium">Purchase</th>
               <th className="px-4 py-3 font-medium">Selling</th>
+              <th className="px-4 py-3 font-medium text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-steel-100">
             {isLoading && (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-steel-500">
+                <td colSpan={6} className="px-4 py-8 text-steel-500">
                   Loading…
                 </td>
               </tr>
             )}
             {parts.map((p) => (
-              <tr key={p.id} className="hover:bg-steel-50/70">
+              <tr
+                key={p.id}
+                className={canWrite ? 'cursor-pointer hover:bg-steel-50/70' : 'hover:bg-steel-50/70'}
+                onClick={() => canWrite && navigate(`/parts/${p.id}/edit`)}
+              >
                 <td className="px-4 py-3">
                   <p className="font-medium">{p.name}</p>
                   <p className="font-mono text-xs text-steel-500">{p.partNumber}</p>
@@ -73,6 +84,29 @@ export function PartsPage() {
                 <td className="px-4 py-3">{p.location}</td>
                 <td className="px-4 py-3">{formatCurrency(p.purchasePrice)}</td>
                 <td className="px-4 py-3">{formatCurrency(p.sellingPrice)}</td>
+                <td
+                  className="px-4 py-3 text-right"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="inline-flex gap-1">
+                    {canWrite && (
+                      <>
+                        <Link to={`/parts/${p.id}/edit`}>
+                          <Button size="sm" variant="secondary">
+                            <Eye className="h-3.5 w-3.5" />
+                            View
+                          </Button>
+                        </Link>
+                        <Link to={`/parts/${p.id}/edit`}>
+                          <Button size="sm" variant="secondary">
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </Button>
+                        </Link>
+                      </>
+                    )}
+                  </div>
+                </td>
               </tr>
             ))}
           </tbody>

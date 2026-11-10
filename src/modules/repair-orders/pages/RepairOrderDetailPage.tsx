@@ -7,7 +7,12 @@ import {
   updateJobStatus,
   updateRepairOrder,
 } from '@/shared/api/workshopApi'
-import { createInvoiceFromRepairOrder, issuePart, listParts } from '@/shared/api/adminApi'
+import {
+  createInvoiceFromRepairOrder,
+  emailInvoice,
+  issuePart,
+  listParts,
+} from '@/shared/api/adminApi'
 import { PageHeader } from '@/shared/components/ui/PageHeader'
 import { Card } from '@/shared/components/ui/Card'
 import { Badge } from '@/shared/components/ui/Badge'
@@ -24,6 +29,7 @@ import { SERVICE_TYPE_OPTIONS } from '@/shared/data/formOptions'
 import { calcLinesTotal, formatCurrency, formatDateTime, fullName } from '@/shared/utils/format'
 import { useAuthStore } from '@/shared/stores/authStore'
 import { usePermissions } from '@/shared/hooks/usePermissions'
+import { MediaAttachments } from '@/shared/components/media/MediaAttachments'
 import { useEffect, useState } from 'react'
 
 const STATUSES = Object.keys(JOB_STATUS_LABELS) as JobCardStatus[]
@@ -54,7 +60,7 @@ export function RepairOrderDetailPage() {
   })
   const { data: technicians = [] } = useQuery({
     queryKey: ['technicians'],
-    queryFn: listTechnicians,
+    queryFn: () => listTechnicians(),
   })
   const { data: inventoryParts = [] } = useQuery({
     queryKey: ['parts'],
@@ -120,12 +126,30 @@ export function RepairOrderDetailPage() {
   })
 
   const invoiceMutation = useMutation({
-    mutationFn: () => createInvoiceFromRepairOrder(id),
-    onSuccess: () => {
+    mutationFn: () => createInvoiceFromRepairOrder(id, { email: true }),
+    onSuccess: (inv) => {
       invalidate()
       qc.invalidateQueries({ queryKey: ['invoices'] })
-      navigate('/accounting')
+      navigate(`/accounting`)
+      // keep user informed via accounting page banner path; also soft notice
+      window.setTimeout(() => {
+        if (inv.emailStatus === 'sent') {
+          alert(`Invoice ${inv.invoiceNumber} created and emailed to ${inv.emailTo || 'customer'}`)
+        } else {
+          alert(`Invoice ${inv.invoiceNumber} created`)
+        }
+      }, 50)
     },
+  })
+
+  const emailInvMutation = useMutation({
+    mutationFn: (invoiceId: string) => emailInvoice(invoiceId),
+    onSuccess: (res) => {
+      invalidate()
+      qc.invalidateQueries({ queryKey: ['invoices'] })
+      alert(res.message)
+    },
+    onError: (err: Error) => alert(err.message),
   })
 
   const gatePassMutation = useMutation({
@@ -152,9 +176,7 @@ export function RepairOrderDetailPage() {
   const showCreateInvoice =
     can('accounting:write') &&
     !hasBillableInvoice &&
-    (ro.status === 'ready_for_delivery' ||
-      ro.status === 'delivered' ||
-      linkedInvoices.length === 0)
+    (ro.status === 'ready_for_delivery' || ro.status === 'delivered')
 
   const onInventorySelect = (partId: string) => {
     setSparePartId(partId)
@@ -179,9 +201,20 @@ export function RepairOrderDetailPage() {
                 disabled={invoiceMutation.isPending}
                 onClick={() => invoiceMutation.mutate()}
               >
-                {invoiceMutation.isPending ? 'Creating…' : 'Create invoice'}
+                {invoiceMutation.isPending ? 'Creating…' : 'Create & email invoice'}
               </Button>
             )}
+            {can('accounting:write') &&
+              linkedInvoices[0] &&
+              linkedInvoices[0].status !== 'void' && (
+                <Button
+                  variant="secondary"
+                  disabled={emailInvMutation.isPending}
+                  onClick={() => emailInvMutation.mutate(linkedInvoices[0].id)}
+                >
+                  {emailInvMutation.isPending ? 'Sending…' : 'Email invoice'}
+                </Button>
+              )}
             <Button
               variant="secondary"
               onClick={() => {
@@ -214,6 +247,15 @@ export function RepairOrderDetailPage() {
           {openWip.map((w) => w.roNumber).join(', ')}
         </div>
       )}
+
+      <div className="mb-4">
+        <MediaAttachments
+          entityType="repair_order"
+          entityId={ro.id}
+          label="Check-in / handover photos (optional)"
+          compact
+        />
+      </div>
 
       {duplicateWarnings.length > 0 && (
         <div className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Eye, Pencil, Plus } from 'lucide-react'
 import {
   approveEstimation,
   denyEstimation,
@@ -11,10 +11,14 @@ import { PageHeader } from '@/shared/components/ui/PageHeader'
 import { Button } from '@/shared/components/ui/Button'
 import { Badge } from '@/shared/components/ui/Badge'
 import { useAuthStore } from '@/shared/stores/authStore'
+import { usePermissions } from '@/shared/hooks/usePermissions'
 import { calcLinesTotal, formatCurrency, fullName } from '@/shared/utils/format'
 
 export function EstimationsPage() {
   const user = useAuthStore((s) => s.user)!
+  const navigate = useNavigate()
+  const { can } = usePermissions()
+  const canWrite = can('estimations:write')
   const qc = useQueryClient()
   const { data: rows = [], isLoading } = useQuery({
     queryKey: ['estimations'],
@@ -75,8 +79,13 @@ export function EstimationsPage() {
               const c = getCustomer(est.customerId)
               const v = getVehicle(est.vehicleId)
               const { total } = calcLinesTotal(est.laborLines, est.partLines, est.discountPercent)
+              const editable = est.status !== 'approved' && est.status !== 'denied'
               return (
-                <tr key={est.id}>
+                <tr
+                  key={est.id}
+                  className="cursor-pointer hover:bg-steel-50/80"
+                  onClick={() => navigate(`/estimations/${est.id}`)}
+                >
                   <td className="px-4 py-3">
                     <p className="font-mono text-xs font-semibold">{est.estimationNumber}</p>
                     {est.sharedVia?.length ? (
@@ -104,19 +113,33 @@ export function EstimationsPage() {
                     </Badge>
                   </td>
                   <td className="px-4 py-3 text-steel-500">{est.creatorName}</td>
-                  <td className="px-4 py-3">
-                    {est.status === 'sent' || est.status === 'draft' ? (
-                      <div className="flex gap-2">
-                        <Button size="sm" onClick={() => approve.mutate(est.id)}>
-                          Approve → RO
+                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex flex-wrap gap-1">
+                      <Link to={`/estimations/${est.id}`}>
+                        <Button size="sm" variant="secondary">
+                          <Eye className="h-3.5 w-3.5" />
+                          View
                         </Button>
-                        <Button size="sm" variant="secondary" onClick={() => deny.mutate(est.id)}>
-                          Deny
-                        </Button>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-steel-400">—</span>
-                    )}
+                      </Link>
+                      {canWrite && editable && (
+                        <Link to={`/estimations/${est.id}/edit`}>
+                          <Button size="sm" variant="secondary">
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </Button>
+                        </Link>
+                      )}
+                      {canWrite && (est.status === 'sent' || est.status === 'draft') && (
+                        <>
+                          <Button size="sm" onClick={() => approve.mutate(est.id)}>
+                            Approve → RO
+                          </Button>
+                          <Button size="sm" variant="secondary" onClick={() => deny.mutate(est.id)}>
+                            Deny
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </td>
                 </tr>
               )

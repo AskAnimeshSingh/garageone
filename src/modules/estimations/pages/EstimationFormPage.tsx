@@ -1,9 +1,17 @@
+import { useEffect, useState } from 'react'
 import { useFieldArray, useForm, type Resolver } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from 'react-router-dom'
-import { createEstimation, listCustomers, listVehicles } from '@/shared/api/workshopApi'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import {
+  createEstimation,
+  getEstimation,
+  listCustomers,
+  listVehicles,
+  updateEstimation,
+} from '@/shared/api/workshopApi'
+import { getApiErrorMessage } from '@/shared/api/http'
 import {
   LABOR_CATEGORY_OPTIONS,
   STOCK_LOCATION_OPTIONS,
@@ -52,9 +60,19 @@ const schema = z.object({
 type FormValues = z.infer<typeof schema>
 
 export function EstimationFormPage() {
+  const { id } = useParams()
+  const isEdit = Boolean(id)
   const user = useAuthStore((s) => s.user)!
   const navigate = useNavigate()
   const qc = useQueryClient()
+  const [apiError, setApiError] = useState('')
+
+  const { data: existing, isLoading } = useQuery({
+    queryKey: ['estimation', id],
+    queryFn: () => getEstimation(id!),
+    enabled: isEdit,
+  })
+
   const { data: customers = [] } = useQuery({ queryKey: ['customers'], queryFn: () => listCustomers() })
   const { data: vehicles = [] } = useQuery({ queryKey: ['vehicles'], queryFn: () => listVehicles() })
 
@@ -81,25 +99,74 @@ export function EstimationFormPage() {
   const customerId = form.watch('customerId')
   const customerVehicles = vehicles.filter((v) => v.customerId === customerId)
 
+  useEffect(() => {
+    if (!existing) return
+    form.reset({
+      customerId: existing.customerId,
+      vehicleId: existing.vehicleId,
+      discountPercent: existing.discountPercent,
+      validUntil: existing.validUntil?.slice(0, 10) ?? '',
+      taxPercent: existing.taxPercent ?? 15,
+      internalNotes: existing.internalNotes ?? '',
+      customerNotes: existing.customerNotes ?? '',
+      shareWhatsapp: existing.sharedVia?.includes('whatsapp') ?? false,
+      shareEmail: existing.sharedVia?.includes('email') ?? false,
+      shareSms: existing.sharedVia?.includes('sms') ?? false,
+      laborLines: existing.laborLines.length
+        ? existing.laborLines.map((l) => ({
+            description: l.description,
+            hours: l.hours,
+            rate: l.rate,
+            laborCode: l.laborCode ?? '',
+            serviceCategory: l.serviceCategory ?? '',
+          }))
+        : [{ description: '', hours: 1, rate: 150, laborCode: '', serviceCategory: '' }],
+      partLines: existing.partLines.length
+        ? existing.partLines.map((p) => ({
+            partNumber: p.partNumber,
+            partName: p.partName,
+            qty: p.qty,
+            unitPrice: p.unitPrice,
+            warehouseLocation: p.warehouseLocation ?? '',
+          }))
+        : [{ partNumber: '', partName: '', qty: 1, unitPrice: 0, warehouseLocation: '' }],
+    })
+  }, [existing, form])
+
   const mutation = useMutation({
-    mutationFn: createEstimation,
+    mutationFn: (payload: Parameters<typeof createEstimation>[0]) =>
+      isEdit
+        ? updateEstimation(id!, payload)
+        : createEstimation(payload),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['estimations'] })
-      navigate('/estimations')
+      void qc.invalidateQueries({ queryKey: ['estimations'] })
+      if (isEdit) void qc.invalidateQueries({ queryKey: ['estimation', id] })
+      navigate(isEdit ? `/estimations/${id}` : '/estimations')
     },
+    onError: (e) => setApiError(getApiErrorMessage(e)),
   })
+
+  if (isEdit && isLoading) {
+    return <p className="text-sm text-steel-500">Loading estimation…</p>
+  }
 
   return (
     <div>
       <PageHeader
-        title="New estimation"
+        title={isEdit ? 'Edit estimation' : 'New estimation'}
         subtitle="Labor + parts + discount. Creator is recorded. Share for remote approve/deny with e-signature link."
         actions={
-          <Link to="/estimations">
+          <Link to={isEdit ? `/estimations/${id}` : '/estimations'}>
             <Button variant="secondary">Cancel</Button>
           </Link>
         }
       />
+
+      {apiError && (
+        <div className="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          {apiError}
+        </div>
+      )}
 
       <form
         className="space-y-4"
@@ -113,8 +180,8 @@ export function EstimationFormPage() {
             vehicleId: vals.vehicleId,
             discountPercent: vals.discountPercent,
             status: sharedVia.length ? 'sent' : 'draft',
-            creatorId: user.id,
-            creatorName: user.name,
+            creatorId: existing?.creatorId ?? user.id,
+            creatorName: existing?.creatorName ?? user.name,
             sharedVia,
             validUntil: vals.validUntil || undefined,
             taxPercent: vals.taxPercent,
@@ -259,7 +326,11 @@ export function EstimationFormPage() {
         </Card>
 
         <Button type="submit" disabled={mutation.isPending}>
-          {mutation.isPending ? 'Saving…' : 'Create & share estimation'}
+          {mutation.isPending
+            ? 'Saving…'
+            : isEdit
+              ? 'Save changes'
+              : 'Create & share estimation'}
         </Button>
       </form>
     </div>

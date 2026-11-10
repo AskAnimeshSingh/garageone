@@ -8,6 +8,7 @@ import { enumFromApi } from '../common/enum.util';
 import { mapBooking, mapRepairOrder } from '../common/workshop.mapper';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
+import { UpdateBookingDto } from './dto/update-booking.dto';
 import { ConvertBookingDto } from './dto/convert-booking.dto';
 import type { RequestUser } from '../auth/auth.types';
 
@@ -23,9 +24,85 @@ export class BookingsService {
     return rows.map(mapBooking);
   }
 
+  async get(branchId: string, id: string) {
+    const row = await this.prisma.booking.findFirst({
+      where: { id, branchId },
+    });
+    if (!row) throw new NotFoundException('Booking not found');
+    return mapBooking(row);
+  }
+
+  async update(branchId: string, id: string, dto: UpdateBookingDto) {
+    const existing = await this.prisma.booking.findFirst({
+      where: { id, branchId },
+    });
+    if (!existing) throw new NotFoundException('Booking not found');
+    if (existing.status === BookingStatus.CONVERTED) {
+      throw new BadRequestException('Converted bookings cannot be edited');
+    }
+
+    const row = await this.prisma.booking.update({
+      where: { id },
+      data: {
+        ...(dto.customerId !== undefined ? { customerId: dto.customerId } : {}),
+        ...(dto.vehicleId !== undefined ? { vehicleId: dto.vehicleId } : {}),
+        ...(dto.date !== undefined ? { date: new Date(dto.date) } : {}),
+        ...(dto.time !== undefined ? { time: dto.time } : {}),
+        ...(dto.advisorId !== undefined ? { advisorId: dto.advisorId } : {}),
+        ...(dto.advisorName !== undefined ? { advisorName: dto.advisorName } : {}),
+        ...(dto.status !== undefined
+          ? {
+              status: enumFromApi<BookingStatus>(
+                dto.status,
+                Object.values(BookingStatus),
+              ),
+            }
+          : {}),
+        ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
+        ...(dto.serviceType !== undefined ? { serviceType: dto.serviceType } : {}),
+        ...(dto.priority !== undefined ? { priority: dto.priority } : {}),
+        ...(dto.estimatedDurationMin !== undefined
+          ? { estimatedDurationMin: dto.estimatedDurationMin }
+          : {}),
+        ...(dto.source !== undefined ? { source: dto.source } : {}),
+        ...(dto.odometerKm !== undefined ? { odometerKm: dto.odometerKm } : {}),
+        ...(dto.bayNumber !== undefined ? { bayNumber: dto.bayNumber } : {}),
+        ...(dto.contactPhone !== undefined ? { contactPhone: dto.contactPhone } : {}),
+      },
+    });
+    return mapBooking(row);
+  }
+
+  private async nextBookingNumber(branchId: string) {
+    const year = new Date().getFullYear();
+    const latest = await this.prisma.booking.findFirst({
+      where: { branchId, bookingNumber: { startsWith: `BK-${year}-` } },
+      orderBy: { bookingNumber: 'desc' },
+      select: { bookingNumber: true },
+    });
+    const last = latest?.bookingNumber
+      ? Number(latest.bookingNumber.split('-').pop())
+      : 0;
+    const next = (Number.isFinite(last) ? last : 0) + 1;
+    return `BK-${year}-${String(next).padStart(4, '0')}`;
+  }
+
+  private async nextRoNumber(branchId: string) {
+    const year = new Date().getFullYear();
+    const latest = await this.prisma.repairOrder.findFirst({
+      where: { branchId, roNumber: { startsWith: `RO-${year}-` } },
+      orderBy: { roNumber: 'desc' },
+      select: { roNumber: true },
+    });
+    const last = latest?.roNumber
+      ? Number(latest.roNumber.split('-').pop())
+      : 0;
+    const next = (Number.isFinite(last) ? last : 0) + 1;
+    return `RO-${year}-${String(next).padStart(4, '0')}`;
+  }
+
   async create(branchId: string, dto: CreateBookingDto) {
-    const count = await this.prisma.booking.count({ where: { branchId } });
-    const bookingNumber = `BK-2026-${String(140 + count + 1).padStart(4, '0')}`;
+    const bookingNumber = await this.nextBookingNumber(branchId);
     const row = await this.prisma.booking.create({
       data: {
         branchId,
@@ -75,8 +152,7 @@ export class BookingsService {
       include: { laborLines: true, partLines: true },
     });
 
-    const roCount = await this.prisma.repairOrder.count({ where: { branchId } });
-    const roNumber = `RO-2026-${String(880 + roCount + 1).padStart(4, '0')}`;
+    const roNumber = await this.nextRoNumber(branchId);
 
     const creatorUser = await this.prisma.user.findUniqueOrThrow({
       where: { id: creator.id },

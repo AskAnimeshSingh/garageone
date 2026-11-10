@@ -18,6 +18,17 @@ export class CrmService {
     return rows.map((l) => this.mapLead(l));
   }
 
+  async getLead(branchId: string, id: string) {
+    const row = await this.prisma.lead.findFirst({
+      where: {
+        id,
+        OR: [{ branchId }, { branchId: null }],
+      },
+    });
+    if (!row) throw new NotFoundException('Lead not found');
+    return this.mapLead(row);
+  }
+
   async createLead(branchId: string, dto: CreateLeadDto) {
     const row = await this.prisma.lead.create({
       data: {
@@ -42,25 +53,34 @@ export class CrmService {
 
   async updateLead(branchId: string, id: string, dto: UpdateLeadDto) {
     const existing = await this.prisma.lead.findFirst({
-      where: { id, branchId },
+      where: {
+        id,
+        OR: [{ branchId }, { branchId: null }],
+      },
     });
     if (!existing) throw new NotFoundException('Lead not found');
     const row = await this.prisma.lead.update({
       where: { id },
       data: {
-        customerId: dto.customerId,
-        name: dto.name,
-        phone: dto.phone,
-        source: dto.source,
-        stage: dto.stage,
-        notes: dto.notes,
-        email: dto.email,
-        company: dto.company,
-        expectedValue: dto.expectedValue,
-        nextFollowUp: dto.nextFollowUp
-          ? new Date(dto.nextFollowUp)
-          : undefined,
-        assignedTo: dto.assignedTo,
+        ...(dto.customerId !== undefined ? { customerId: dto.customerId } : {}),
+        ...(dto.name !== undefined ? { name: dto.name } : {}),
+        ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
+        ...(dto.source !== undefined ? { source: dto.source } : {}),
+        ...(dto.stage !== undefined ? { stage: dto.stage } : {}),
+        ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
+        ...(dto.email !== undefined ? { email: dto.email } : {}),
+        ...(dto.company !== undefined ? { company: dto.company } : {}),
+        ...(dto.expectedValue !== undefined
+          ? { expectedValue: dto.expectedValue }
+          : {}),
+        ...(dto.nextFollowUp !== undefined
+          ? {
+              nextFollowUp: dto.nextFollowUp
+                ? new Date(dto.nextFollowUp)
+                : null,
+            }
+          : {}),
+        ...(dto.assignedTo !== undefined ? { assignedTo: dto.assignedTo } : {}),
       },
     });
     return this.mapLead(row);

@@ -56,14 +56,31 @@ export async function createVehicle(input: Omit<Vehicle, 'id'>) {
   return unwrap(http.post<Vehicle>('/vehicles', input))
 }
 
+export async function updateVehicle(id: string, patch: Partial<Vehicle>) {
+  return unwrap(http.patch<Vehicle>(`/vehicles/${id}`, patch))
+}
+
 export async function listBookings() {
   return unwrap(http.get<Booking[]>('/bookings'))
+}
+
+export async function getBooking(id: string) {
+  return unwrap(http.get<Booking>(`/bookings/${id}`))
 }
 
 export async function createBooking(
   input: Omit<Booking, 'id' | 'bookingNumber' | 'createdAt' | 'status'> & { status?: Booking['status'] },
 ) {
   return unwrap(http.post<Booking>('/bookings', input))
+}
+
+export async function updateBooking(
+  id: string,
+  input: Partial<
+    Omit<Booking, 'id' | 'bookingNumber' | 'createdAt'> & { status?: Booking['status'] }
+  >,
+) {
+  return unwrap(http.patch<Booking>(`/bookings/${id}`, input))
 }
 
 export async function convertBookingToRo(
@@ -156,17 +173,32 @@ export async function updateRepairOrder(id: string, patch: Partial<RepairOrder>)
   return unwrap(http.patch<RepairOrder>(`/repair-orders/${id}`, patch))
 }
 
-export async function updateJobStatus(id: string, status: JobCardStatus, percentComplete?: number) {
+export async function updateJobStatus(
+  id: string,
+  status: JobCardStatus,
+  opts?: { percentComplete?: number; note?: string; odometerOut?: number },
+) {
   return unwrap(
-    http.patch<RepairOrder>(`/repair-orders/${id}/status`, {
-      status,
-      ...(percentComplete !== undefined ? { percentComplete } : {}),
-    }),
+    http.patch<RepairOrder & { billing?: { created?: boolean; emailed?: boolean } }>(
+      `/repair-orders/${id}/status`,
+      {
+        status,
+        ...(opts?.percentComplete !== undefined
+          ? { percentComplete: opts.percentComplete }
+          : {}),
+        ...(opts?.note ? { note: opts.note } : {}),
+        ...(opts?.odometerOut !== undefined ? { odometerOut: opts.odometerOut } : {}),
+      },
+    ),
   )
 }
 
 export async function listEstimations() {
   return unwrap(http.get<Estimation[]>('/estimations'))
+}
+
+export async function getEstimation(id: string) {
+  return unwrap(http.get<Estimation>(`/estimations/${id}`))
 }
 
 export async function createEstimation(
@@ -198,6 +230,36 @@ export async function createEstimation(
   return unwrap(http.post<Estimation>('/estimations', body))
 }
 
+export async function updateEstimation(
+  id: string,
+  input: Partial<Omit<Estimation, 'id' | 'estimationNumber' | 'createdAt'>>,
+) {
+  const body = {
+    ...input,
+    laborLines: input.laborLines?.map(
+      ({ description, hours, rate, amount, laborCode, serviceCategory }) => ({
+        description,
+        hours,
+        rate,
+        amount,
+        ...(laborCode ? { laborCode } : {}),
+        ...(serviceCategory ? { serviceCategory } : {}),
+      }),
+    ),
+    partLines: input.partLines?.map(
+      ({ partNumber, partName, qty, unitPrice, amount, warehouseLocation }) => ({
+        partNumber,
+        partName,
+        qty,
+        unitPrice,
+        amount,
+        ...(warehouseLocation ? { warehouseLocation } : {}),
+      }),
+    ),
+  }
+  return unwrap(http.patch<Estimation>(`/estimations/${id}`, body))
+}
+
 export async function approveEstimation(id: string, _creator?: AuthUser) {
   return unwrap(
     http.post<{ estimation: Estimation; repairOrder: RepairOrder }>(
@@ -214,10 +276,21 @@ export async function listInspections() {
   return unwrap(http.get<InspectionReport[]>('/inspections'))
 }
 
+export async function getInspection(id: string) {
+  return unwrap(http.get<InspectionReport>(`/inspections/${id}`))
+}
+
 export async function createInspection(
   input: Omit<InspectionReport, 'id' | 'inspectionNumber' | 'createdAt'>,
 ) {
   return unwrap(http.post<InspectionReport>('/inspections', input))
+}
+
+export async function updateInspection(
+  id: string,
+  input: Partial<Omit<InspectionReport, 'id' | 'inspectionNumber' | 'createdAt'>>,
+) {
+  return unwrap(http.patch<InspectionReport>(`/inspections/${id}`, input))
 }
 
 export async function getDashboardStats() {
@@ -234,6 +307,58 @@ export async function getDashboardStats() {
   )
 }
 
-export async function listTechnicians() {
-  return unwrap(http.get<import('@/shared/types').Technician[]>('/technicians'))
+export async function listTechnicians(includeInactive = false) {
+  return unwrap(
+    http.get<import('@/shared/types').Technician[]>('/technicians', {
+      params: includeInactive ? { includeInactive: true } : undefined,
+    }),
+  )
+}
+
+export async function getTechnician(id: string) {
+  return unwrap(http.get<import('@/shared/types').Technician>(`/technicians/${id}`))
+}
+
+export type TechnicianInput = {
+  name: string
+  specialty: string
+  status?: string
+  employeeId?: string
+  level?: string
+  phone?: string
+  email?: string
+  nationalId?: string
+  idDocType?: string
+  idDocNumber?: string
+  idDocExpiry?: string
+  idVerified?: boolean
+  licenseNumber?: string
+  licenseType?: string
+  licenseExpiry?: string
+  licenseVerified?: boolean
+  experienceYears?: number
+  joiningDate?: string
+  baseSalary?: number
+  hourlyRate?: number
+  overtimeRate?: number
+  skills?: string[]
+  certifications?: string
+  emergencyContact?: string
+  bayPreference?: string
+  docsVerified?: boolean
+  docsNotes?: string
+  notes?: string
+  isActive?: boolean
+}
+
+export async function createTechnician(input: TechnicianInput) {
+  return unwrap(http.post<import('@/shared/types').Technician>('/technicians', input))
+}
+
+export async function updateTechnician(id: string, input: Partial<TechnicianInput>) {
+  return unwrap(http.patch<import('@/shared/types').Technician>(`/technicians/${id}`, input))
+}
+
+export async function deactivateTechnician(id: string) {
+  return unwrap(http.delete<import('@/shared/types').Technician>(`/technicians/${id}`))
 }

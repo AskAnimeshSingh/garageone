@@ -1,7 +1,8 @@
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
-import { useNavigate } from 'react-router-dom'
-import { createPart, listSuppliers } from '@/shared/api/adminApi'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { createPart, getPart, listSuppliers, updatePart } from '@/shared/api/adminApi'
 import { PART_CATEGORY_OPTIONS, STOCK_LOCATION_OPTIONS } from '@/shared/data/formOptions'
 import { PageHeader } from '@/shared/components/ui/PageHeader'
 import { Card } from '@/shared/components/ui/Card'
@@ -10,36 +11,116 @@ import { Select } from '@/shared/components/ui/Select'
 import { Textarea } from '@/shared/components/ui/Textarea'
 import { Button } from '@/shared/components/ui/Button'
 import { getApiErrorMessage } from '@/shared/api/http'
-import { useState } from 'react'
+
+type FormValues = {
+  name: string
+  partNumber: string
+  description: string
+  category: string
+  brand: string
+  barcode: string
+  unit: string
+  purchasePrice: number
+  profitPercent: number
+  taxRate: number
+  quantity: number
+  minReorderQty: number
+  maxStock: number | undefined
+  location: string
+  binLocation: string
+  supplierId: string
+  serialTracked: boolean
+  batchTracked: boolean
+}
+
+const emptyDefaults: FormValues = {
+  name: '',
+  partNumber: '',
+  description: '',
+  category: '',
+  brand: '',
+  barcode: '',
+  unit: 'pcs',
+  purchasePrice: 0,
+  profitPercent: 15,
+  taxRate: 0,
+  quantity: 0,
+  minReorderQty: 5,
+  maxStock: undefined,
+  location: 'STORE',
+  binLocation: '',
+  supplierId: '',
+  serialTracked: false,
+  batchTracked: false,
+}
+
+function buildPayload(vals: FormValues) {
+  const purchase = Number(vals.purchasePrice)
+  const profit = Number(vals.profitPercent)
+  const sellingPrice = purchase * (1 + profit / 100)
+  return {
+    name: vals.name,
+    partNumber: vals.partNumber,
+    description: vals.description,
+    category: vals.category || undefined,
+    brand: vals.brand || undefined,
+    barcode: vals.barcode || undefined,
+    unit: vals.unit || undefined,
+    purchasePrice: purchase,
+    profitPercent: profit,
+    profitAmount: sellingPrice - purchase,
+    sellingPrice,
+    taxRate: vals.taxRate ? Number(vals.taxRate) : undefined,
+    quantity: Number(vals.quantity),
+    minReorderQty: Number(vals.minReorderQty),
+    maxStock: vals.maxStock ? Number(vals.maxStock) : undefined,
+    location: vals.location,
+    binLocation: vals.binLocation || undefined,
+    serialTracked: vals.serialTracked,
+    batchTracked: vals.batchTracked,
+    supplierId: vals.supplierId || undefined,
+  }
+}
 
 export function PartFormPage() {
+  const { id } = useParams()
+  const isEdit = Boolean(id)
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [error, setError] = useState('')
   const { data: suppliers = [] } = useQuery({ queryKey: ['suppliers'], queryFn: listSuppliers })
 
-  const form = useForm({
-    defaultValues: {
-      name: '',
-      partNumber: '',
-      description: '',
-      category: '',
-      brand: '',
-      barcode: '',
-      unit: 'pcs',
-      purchasePrice: 0,
-      profitPercent: 15,
-      taxRate: 0,
-      quantity: 0,
-      minReorderQty: 5,
-      maxStock: undefined as number | undefined,
-      location: 'STORE',
-      binLocation: '',
-      supplierId: '',
-      serialTracked: false,
-      batchTracked: false,
-    },
+  const { data: existing, isLoading } = useQuery({
+    queryKey: ['part', id],
+    queryFn: () => getPart(id!),
+    enabled: isEdit,
   })
+
+  const form = useForm<FormValues>({ defaultValues: emptyDefaults })
+
+  useEffect(() => {
+    if (!existing) return
+    form.reset({
+      name: existing.name,
+      partNumber: existing.partNumber,
+      description: existing.description ?? '',
+      category: existing.category ?? '',
+      brand: existing.brand ?? '',
+      barcode: existing.barcode ?? '',
+      unit: existing.unit ?? 'pcs',
+      purchasePrice: existing.purchasePrice,
+      profitPercent: existing.profitPercent ?? 15,
+      taxRate: existing.taxRate ?? 0,
+      quantity: existing.quantity,
+      minReorderQty: existing.minReorderQty,
+      maxStock: existing.maxStock,
+      location: existing.location ?? 'STORE',
+      binLocation: existing.binLocation ?? '',
+      supplierId: existing.supplierId ?? '',
+      serialTracked: existing.serialTracked ?? false,
+      batchTracked: existing.batchTracked ?? false,
+    })
+  }, [existing, form])
 
   const purchasePrice = form.watch('purchasePrice')
   const profitPercent = form.watch('profitPercent')
@@ -47,45 +128,38 @@ export function PartFormPage() {
     Number(purchasePrice || 0) * (1 + Number(profitPercent || 0) / 100)
 
   const mutation = useMutation({
-    mutationFn: createPart,
+    mutationFn: (vals: FormValues) => {
+      const payload = buildPayload(vals)
+      return isEdit ? updatePart(id!, payload) : createPart(payload)
+    },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['parts'] })
+      void qc.invalidateQueries({ queryKey: ['parts'] })
+      if (isEdit) void qc.invalidateQueries({ queryKey: ['part', id] })
       navigate('/parts')
     },
     onError: (e) => setError(getApiErrorMessage(e)),
   })
 
+  if (isEdit && isLoading) {
+    return <p className="text-sm text-steel-500">Loading part…</p>
+  }
+
   return (
     <div>
-      <PageHeader title="New spare part" subtitle="Add inventory with purchase price and reorder level." />
+      <PageHeader
+        title={isEdit ? 'Edit spare part' : 'New spare part'}
+        subtitle="Add inventory with purchase price and reorder level."
+        actions={
+          <Link to="/parts">
+            <Button variant="secondary">Cancel</Button>
+          </Link>
+        }
+      />
       <form
         className="max-w-3xl space-y-4"
         onSubmit={form.handleSubmit((vals) => {
-          const purchase = Number(vals.purchasePrice)
-          const profit = Number(vals.profitPercent)
-          const sellingPrice = purchase * (1 + profit / 100)
-          mutation.mutate({
-            name: vals.name,
-            partNumber: vals.partNumber,
-            description: vals.description,
-            category: vals.category || undefined,
-            brand: vals.brand || undefined,
-            barcode: vals.barcode || undefined,
-            unit: vals.unit || undefined,
-            purchasePrice: purchase,
-            profitPercent: profit,
-            profitAmount: sellingPrice - purchase,
-            sellingPrice,
-            taxRate: vals.taxRate ? Number(vals.taxRate) : undefined,
-            quantity: Number(vals.quantity),
-            minReorderQty: Number(vals.minReorderQty),
-            maxStock: vals.maxStock ? Number(vals.maxStock) : undefined,
-            location: vals.location,
-            binLocation: vals.binLocation || undefined,
-            serialTracked: vals.serialTracked,
-            batchTracked: vals.batchTracked,
-            supplierId: vals.supplierId || undefined,
-          })
+          setError('')
+          mutation.mutate(vals)
         })}
       >
         <Card title="Identity">
@@ -116,7 +190,11 @@ export function PartFormPage() {
 
         <Card title="Stock & warehouse">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input label="Initial qty" type="number" {...form.register('quantity')} />
+            <Input
+              label={isEdit ? 'Quantity on hand' : 'Initial qty'}
+              type="number"
+              {...form.register('quantity')}
+            />
             <Input label="Min reorder qty" type="number" {...form.register('minReorderQty')} />
             <Input label="Max stock" type="number" {...form.register('maxStock')} />
             <Select label="Location" options={STOCK_LOCATION_OPTIONS} {...form.register('location')} />
@@ -148,7 +226,7 @@ export function PartFormPage() {
         {error && <p className="text-sm text-danger-500">{error}</p>}
         <div className="flex gap-2">
           <Button type="submit" disabled={mutation.isPending}>
-            Save part
+            {mutation.isPending ? 'Saving…' : isEdit ? 'Save changes' : 'Save part'}
           </Button>
           <Button type="button" variant="secondary" onClick={() => navigate('/parts')}>
             Cancel

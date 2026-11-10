@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Eye, Plus } from 'lucide-react'
 import { listRepairOrders } from '@/shared/api/workshopApi'
 import { useCustomerVehicleMaps } from '@/shared/hooks/useCustomerVehicleMaps'
 import { PageHeader } from '@/shared/components/ui/PageHeader'
@@ -13,6 +13,7 @@ import { calcLinesTotal, formatCurrency, fullName } from '@/shared/utils/format'
 import { useState } from 'react'
 
 export function RepairOrdersPage() {
+  const navigate = useNavigate()
   const [params] = useSearchParams()
   const [q, setQ] = useState(params.get('q') ?? '')
   const { data: rows = [], isLoading } = useQuery({
@@ -55,19 +56,20 @@ export function RepairOrdersPage() {
               <th className="px-4 py-3 font-medium">Complete</th>
               <th className="px-4 py-3 font-medium">Total</th>
               <th className="px-4 py-3 font-medium">Creator</th>
+              <th className="px-4 py-3 font-medium text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-steel-100">
             {isLoading && (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-steel-500">
+                <td colSpan={8} className="px-4 py-8 text-steel-500">
                   Loading…
                 </td>
               </tr>
             )}
             {!isLoading && rows.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-steel-500">
+                <td colSpan={8} className="px-4 py-8 text-steel-500">
                   No repair orders match your search.
                 </td>
               </tr>
@@ -77,14 +79,15 @@ export function RepairOrdersPage() {
               const v = getVehicle(ro.vehicleId)
               const { total } = calcLinesTotal(ro.laborLines, ro.partLines, ro.discountPercent)
               return (
-                <tr key={ro.id} className="hover:bg-steel-50/70">
+                <tr
+                  key={ro.id}
+                  className="cursor-pointer hover:bg-steel-50/70"
+                  onClick={() => navigate(`/repair-orders/${ro.id}`)}
+                >
                   <td className="px-4 py-3">
-                    <Link
-                      to={`/repair-orders/${ro.id}`}
-                      className="font-mono text-xs font-semibold text-steel-900 hover:underline"
-                    >
+                    <span className="font-mono text-xs font-semibold text-steel-900">
                       {ro.roNumber}
-                    </Link>
+                    </span>
                     {ro.customerWaiting && (
                       <div className="mt-1">
                         <Badge tone="orange">Customer waiting</Badge>
@@ -114,6 +117,17 @@ export function RepairOrdersPage() {
                   </td>
                   <td className="px-4 py-3 font-medium">{formatCurrency(total)}</td>
                   <td className="px-4 py-3 text-steel-500">{ro.creatorName}</td>
+                  <td
+                    className="px-4 py-3 text-right"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <Link to={`/repair-orders/${ro.id}`}>
+                      <Button size="sm" variant="secondary">
+                        <Eye className="h-3.5 w-3.5" />
+                        View
+                      </Button>
+                    </Link>
+                  </td>
                 </tr>
               )
             })}

@@ -76,11 +76,26 @@ export interface InvoicePayment {
   receivedAt: string
 }
 
+export interface InvoiceLine {
+  kind: 'labor' | 'part'
+  description: string
+  qty: number
+  unitPrice: number
+  amount: number
+}
+
 export interface Invoice {
   id: string
   invoiceNumber: string
   customerId: string
+  customerName?: string
+  customerEmail?: string
+  customerMobile?: string
+  customerNumber?: string
   repairOrderId?: string
+  roNumber?: string
+  vehicleLabel?: string
+  plateNumber?: string
   status: string
   laborTotal: number
   partsTotal: number
@@ -88,11 +103,17 @@ export interface Invoice {
   discountAmount: number
   totalAmount: number
   paidAmount: number
+  balanceDue?: number
   payments: InvoicePayment[]
+  lines?: InvoiceLine[]
   invoiceType?: string
   taxRate?: number
   dueDate?: string
   notes?: string
+  emailedAt?: string
+  emailTo?: string
+  emailStatus?: string
+  emailError?: string
   createdAt: string
   updatedAt: string
 }
@@ -104,6 +125,7 @@ export interface AccountingSummary {
   ledgerDebits: number
   ledgerCredits: number
   invoiceCount: number
+  emailedCount?: number
 }
 
 export interface Employee {

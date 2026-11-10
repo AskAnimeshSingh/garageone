@@ -15,6 +15,7 @@ enum UserRole {
   PARTS_MANAGER
   ACCOUNTANT
   HR_ADMIN
+  CUSTOM
 }
 
 enum CustomerType {
@@ -121,35 +122,79 @@ enum CampaignChannel {
 }
 
 model Tenant {
-  id        String   @id @default(cuid())
-  name      String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  branches  Branch[]
-  users     User[]
+  id               String   @id @default(cuid())
+  name             String
+  status           String   @default("active") // active | suspended | deleted
+  planCode         String   @default("starter")
+  brandingLogo     String   @default("")
+  brandingPrimary  String   @default("#1e293b")
+  currency         String   @default("SAR")
+  language         String   @default("en")
+  timezone         String   @default("Asia/Riyadh")
+  featureFlags     Json     @default("{}")
+  customDomain     String   @default("")
+  demoMode         Boolean  @default(false)
+  maxUsers         Int      @default(25)
+  maxVehicles      Int      @default(500)
+  maxLocations     Int      @default(3)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  branches          Branch[]
+  users             User[]
+  roles             Role[]
+  customerAccounts  CustomerAccount[]
+}
+
+/// Tenant-defined or seeded system roles with explicit permission lists.
+model Role {
+  id          String   @id @default(cuid())
+  tenantId    String
+  name        String
+  description String   @default("")
+  /// System key e.g. GARAGE_OWNER; empty for custom roles
+  key         String   @default("")
+  permissions String[] @default([])
+  isSystem    Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  users  User[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@index([tenantId, key])
 }
 
 model Branch {
-  id       String @id @default(cuid())
-  name     String
-  tenantId String
-  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  id        String  @id @default(cuid())
+  name      String
+  tenantId  String
+  code      String  @default("")
+  address   String  @default("")
+  city      String  @default("")
+  phone     String  @default("")
+  isActive  Boolean @default(true)
+  bayCount  Int     @default(4)
+  settings  Json    @default("{}")
+  tenant    Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
-  users         User[]
-  customers     Customer[]
-  vehicles      Vehicle[]
-  bookings      Booking[]
-  repairOrders  RepairOrder[]
-  estimations   Estimation[]
-  inspections   InspectionReport[]
-  technicians   Technician[]
-  spareParts    SparePart[]
-  suppliers     Supplier[]
+  users          User[]
+  customers      Customer[]
+  vehicles       Vehicle[]
+  bookings       Booking[]
+  repairOrders   RepairOrder[]
+  estimations    Estimation[]
+  inspections    InspectionReport[]
+  technicians    Technician[]
+  spareParts     SparePart[]
+  suppliers      Supplier[]
   purchaseOrders PurchaseOrder[]
-  invoices      Invoice[]
-  employees     Employee[]
-  campaigns     Campaign[]
-  ledgerEntries LedgerEntry[]
+  invoices       Invoice[]
+  employees      Employee[]
+  campaigns      Campaign[]
+  ledgerEntries  LedgerEntry[]
 
   @@index([tenantId])
 }
@@ -160,6 +205,8 @@ model User {
   passwordHash   String
   name           String
   role           UserRole
+  /// Optional link to Role definition (system or custom). Permissions resolve from here when set.
+  roleId         String?
   tenantId       String
   branchId       String
   twoFactorSecret String?
@@ -168,25 +215,33 @@ model User {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  tenant         Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch         Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  roleDefinition Role?  @relation(fields: [roleId], references: [id], onDelete: SetNull)
 
   createdRepairOrders RepairOrder[] @relation("RoCreator")
   createdEstimations  Estimation[]  @relation("EstCreator")
   auditLogs           AuditLog[]
+  notifications       InAppNotification[]
 
   @@index([tenantId, branchId])
+  @@index([roleId])
 }
 
 model AuditLog {
   id        String   @id @default(cuid())
   userId    String?
+  tenantId  String?
+  branchId  String?
   action    String
   entity    String
   entityId  String?
   meta      Json?
   createdAt DateTime @default(now())
   user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@index([branchId, createdAt])
 }
 
 model Customer {
@@ -216,7 +271,7 @@ model Customer {
   createdAt            DateTime       @default(now())
   updatedAt            DateTime       @updatedAt
 
-  branch       Branch         @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  branch       Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
   vehicles     Vehicle[]
   bookings     Booking[]
   repairOrders RepairOrder[]
@@ -224,10 +279,96 @@ model Customer {
   inspections  InspectionReport[]
   invoices     Invoice[]
   leads        Lead[]
+  account      CustomerAccount?
 
   @@unique([branchId, customerNumber])
   @@unique([branchId, mobile])
   @@index([branchId])
+}
+
+enum CustomerAccountStatus {
+  PENDING
+  ACTIVE
+  BLOCKED
+}
+
+enum CustomerOtpPurpose {
+  LOGIN
+  REGISTER
+  RESET_PASSWORD
+}
+
+/// Login identity for the Customer mobile app (separate from staff User).
+model CustomerAccount {
+  id                String                @id @default(cuid())
+  tenantId          String
+  customerId        String                @unique
+  branchId          String
+  mobile            String
+  email             String                @default("")
+  passwordHash      String?
+  status            CustomerAccountStatus @default(ACTIVE)
+  preferredLanguage String                @default("en")
+  lastLoginAt       DateTime?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  tenant   Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer Customer                 @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  devices  CustomerDevice[]
+  refreshTokens CustomerRefreshToken[]
+
+  @@unique([tenantId, mobile])
+  @@index([tenantId])
+  @@index([branchId])
+  @@index([email])
+}
+
+model CustomerOtpChallenge {
+  id         String             @id @default(cuid())
+  tenantId   String
+  mobile     String
+  codeHash   String
+  purpose    CustomerOtpPurpose
+  expiresAt  DateTime
+  attempts   Int                @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime           @default(now())
+
+  @@index([tenantId, mobile, purpose])
+  @@index([expiresAt])
+}
+
+model CustomerDevice {
+  id          String   @id @default(cuid())
+  accountId   String
+  platform    String   @default("unknown") // ios | android | web | unknown
+  pushToken   String   @default("")
+  appVersion  String   @default("")
+  deviceName  String   @default("")
+  lastSeenAt  DateTime @default(now())
+  revoked     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  account CustomerAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@index([pushToken])
+}
+
+model CustomerRefreshToken {
+  id        String    @id @default(cuid())
+  accountId String
+  tokenHash String    @unique
+  deviceId  String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  account CustomerAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@index([expiresAt])
 }
 
 model Vehicle {
@@ -450,11 +591,43 @@ model Technician {
   currentRoId String?
   branchId    String
   employeeId  String?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  /// junior | mid | senior | lead
+  level       String           @default("mid")
+  phone       String           @default("")
+  email       String           @default("")
+  nationalId  String           @default("")
+  idDocType   String           @default("national_id") // national_id | iqama | passport
+  idDocNumber String           @default("")
+  idDocExpiry DateTime?
+  idVerified  Boolean          @default(false)
+  idVerifiedAt DateTime?
+  licenseNumber String         @default("")
+  licenseType   String         @default("") // trade / driving / workshop permit
+  licenseExpiry DateTime?
+  licenseVerified Boolean      @default(false)
+  licenseVerifiedAt DateTime?
+  experienceYears Float        @default(0)
+  joiningDate   DateTime?
+  baseSalary    Float          @default(0)
+  hourlyRate    Float          @default(0)
+  overtimeRate  Float          @default(0)
+  skills        String[]       @default([])
+  certifications String        @default("")
+  emergencyContact String      @default("")
+  bayPreference String         @default("")
+  docsVerified  Boolean        @default(false)
+  docsVerifiedAt DateTime?
+  docsNotes     String         @default("")
+  notes         String         @default("")
+  isActive      Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   branch   Branch    @relation(fields: [branchId], references: [id], onDelete: Cascade)
   employee Employee? @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+
+  @@index([branchId, status])
+  @@index([branchId, isActive])
 }
 
 // ===== Parts & Purchasing =====
@@ -586,6 +759,10 @@ model Invoice {
   notes         String        @default("")
   invoiceType   String        @default("service")
   taxRate       Float         @default(15)
+  emailedAt     DateTime?
+  emailTo       String        @default("")
+  emailStatus   String        @default("") // "" | sent | failed | skipped
+  emailError    String        @default("")
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
@@ -720,4 +897,500 @@ model Campaign {
   createdAt DateTime        @default(now())
 
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+}
+
+// ===== Platform / SaaS / Admin config =====
+
+model SubscriptionPlan {
+  code           String   @id
+  name           String
+  description    String   @default("")
+  priceMonthly   Float    @default(0)
+  billingCycle   String   @default("monthly")
+  maxUsers       Int      @default(10)
+  maxVehicles    Int      @default(200)
+  maxLocations   Int      @default(1)
+  storageGb      Int      @default(5)
+  features       String[] @default([])
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model TenantSettings {
+  id                 String   @id @default(cuid())
+  tenantId           String   @unique
+  require2faAdmins   Boolean  @default(false)
+  require2faTechs    Boolean  @default(false)
+  passwordMinLength  Int      @default(8)
+  passwordRequireSpecial Boolean @default(false)
+  lockoutAttempts    Int      @default(5)
+  lockoutMinutes     Int      @default(15)
+  sessionTimeoutMin  Int      @default(480)
+  dataRetentionDays  Int      @default(365)
+  poApprovalThreshold Float   @default(5000)
+  discountApprovalPct Float   @default(10)
+  taxRateLabor       Float    @default(15)
+  taxRateParts       Float    @default(15)
+  taxJurisdiction    String   @default("SA-VAT")
+  periodLockedUntil  DateTime?
+  defaultCurrency    String   @default("SAR")
+  dateFormat         String   @default("dd/MM/yyyy")
+  numberLocale       String   @default("en-SA")
+  lowStockAlertEnabled Boolean @default(true)
+  jobOverdueHours    Int      @default(72)
+  updatedAt          DateTime @updatedAt
+}
+
+/// Per-tenant system settings: branding, SMTP, ops toggles.
+model SystemConfig {
+  id                 String   @id @default(cuid())
+  tenantId           String   @unique
+  appName            String   @default("GarageOne")
+  tagline            String   @default("Workshop Management")
+  primaryColor       String   @default("#f59e0b")
+  logoSidebarPath    String   @default("")
+  logoLoginPath      String   @default("")
+  faviconPath        String   @default("")
+  loginHeroPath      String   @default("")
+  sloganWorkshop     String   @default("GarageOne Workshop: Smarter Garage Management.")
+  sloganCustomer     String   @default("GarageOne Customer App: Book . Track . Manage and explore offers.")
+  supportEmail       String   @default("")
+  supportPhone       String   @default("")
+  companyAddress     String   @default("")
+  timezone           String   @default("Asia/Riyadh")
+  defaultLanguage    String   @default("en")
+  currency           String   @default("SAR")
+  maintenanceMode    Boolean  @default(false)
+  maintenanceMessage String   @default("System under maintenance. Please try again shortly.")
+  allowRegistration  Boolean  @default(false)
+  sessionTimeoutMin  Int      @default(480)
+  cacheVersion       Int      @default(1)
+  mailMailer         String   @default("smtp")
+  mailHost           String   @default("")
+  mailPort           Int      @default(587)
+  mailUsername       String   @default("")
+  mailPassword       String   @default("")
+  mailEncryption     String   @default("tls")
+  mailFromAddress    String   @default("")
+  mailFromName       String   @default("GarageOne")
+  updatedAt          DateTime @updatedAt
+  createdAt          DateTime @default(now())
+}
+
+model FeatureFlag {
+  id        String   @id @default(cuid())
+  tenantId  String?
+  key       String
+  enabled   Boolean  @default(false)
+  note      String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, key])
+}
+
+model LaborCatalogItem {
+  id          String   @id @default(cuid())
+  branchId    String
+  code        String
+  name        String
+  category    String   @default("general")
+  durationMin Int      @default(60)
+  laborRate   Float
+  taxRate     Float    @default(15)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([branchId, code])
+  @@index([branchId])
+}
+
+model InspectionTemplate {
+  id          String   @id @default(cuid())
+  branchId    String
+  name        String
+  description String   @default("")
+  areas       String[] @default([])
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([branchId])
+}
+
+model StockMovement {
+  id          String   @id @default(cuid())
+  branchId    String
+  sparePartId String
+  type        String // receipt | issue | return | adjustment | transfer | count
+  qty         Float
+  fromLocation String  @default("")
+  toLocation   String  @default("")
+  reference   String   @default("")
+  notes       String   @default("")
+  createdBy   String   @default("")
+  createdAt   DateTime @default(now())
+
+  @@index([branchId, createdAt])
+}
+
+model CycleCount {
+  id          String   @id @default(cuid())
+  branchId    String
+  sparePartId String
+  systemQty   Float
+  countedQty  Float
+  variance    Float
+  notes       String   @default("")
+  countedBy   String   @default("")
+  createdAt   DateTime @default(now())
+
+  @@index([branchId])
+}
+
+model ApprovalRequest {
+  id          String   @id @default(cuid())
+  tenantId    String
+  branchId    String
+  type        String // po | discount | refund | leave | estimation
+  entityType  String
+  entityId    String
+  title       String
+  amount      Float    @default(0)
+  status      String   @default("pending") // pending | approved | rejected
+  requestedBy String
+  decidedBy   String   @default("")
+  decisionNote String  @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([branchId, status])
+}
+
+model ChartAccount {
+  id        String   @id @default(cuid())
+  tenantId  String
+  code      String
+  name      String
+  type      String // asset | liability | equity | revenue | expense
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, code])
+}
+
+model CreditNote {
+  id            String   @id @default(cuid())
+  branchId      String
+  invoiceId     String?
+  creditNumber  String
+  customerId    String
+  amount        Float
+  reason        String   @default("")
+  status        String   @default("posted")
+  createdAt     DateTime @default(now())
+
+  @@unique([branchId, creditNumber])
+}
+
+model ExchangeRate {
+  id           String   @id @default(cuid())
+  tenantId     String
+  fromCurrency String
+  toCurrency   String
+  rate         Float
+  effectiveAt  DateTime @default(now())
+
+  @@index([tenantId, fromCurrency, toCurrency])
+}
+
+model CommissionRule {
+  id          String   @id @default(cuid())
+  branchId    String
+  name        String
+  roleTarget  String   @default("technician")
+  percent     Float    @default(0)
+  flatAmount  Float    @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+}
+
+model Integration {
+  id           String   @id @default(cuid())
+  tenantId     String
+  provider     String
+  category     String // payment | accounting | messaging | other
+  enabled      Boolean  @default(false)
+  sandboxMode  Boolean  @default(true)
+  credentials  Json     @default("{}")
+  healthStatus String   @default("unknown")
+  lastCheckedAt DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([tenantId, provider])
+  webhooks     WebhookEndpoint[]
+}
+
+model WebhookEndpoint {
+  id             String   @id @default(cuid())
+  integrationId  String?
+  tenantId       String
+  url            String
+  events         String[] @default([])
+  secret         String   @default("")
+  isActive       Boolean  @default(true)
+  lastStatus     String   @default("")
+  lastDeliveredAt DateTime?
+  createdAt      DateTime @default(now())
+  integration    Integration? @relation(fields: [integrationId], references: [id], onDelete: SetNull)
+}
+
+model NotificationTemplate {
+  id        String   @id @default(cuid())
+  tenantId  String
+  key       String
+  channel   String // push | sms | email | whatsapp
+  subject   String  @default("")
+  body      String
+  isActive  Boolean @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, key, channel])
+}
+
+model AlertRule {
+  id          String   @id @default(cuid())
+  tenantId    String
+  branchId    String?
+  name        String
+  eventType   String // low_stock | job_overdue | failed_payment | sla_breach
+  threshold   Float    @default(0)
+  channels    String[] @default(["push"])
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+}
+
+model NotificationLog {
+  id        String   @id @default(cuid())
+  tenantId  String
+  channel   String
+  recipient String
+  subject   String   @default("")
+  body      String
+  status    String   @default("queued") // queued | sent | failed
+  error     String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+}
+
+/// Per-user in-app inbox (bell notifications).
+model InAppNotification {
+  id        String    @id @default(cuid())
+  tenantId  String
+  userId    String
+  title     String
+  body      String    @default("")
+  type      String    @default("info") // info | success | warning | alert
+  link      String    @default("")
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+  @@index([tenantId, createdAt])
+}
+
+model TranslationOverride {
+  id        String   @id @default(cuid())
+  tenantId  String
+  locale    String
+  key       String
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, locale, key])
+}
+
+model SavedReportView {
+  id        String   @id @default(cuid())
+  tenantId  String
+  branchId  String?
+  userId    String
+  name      String
+  reportType String
+  filters   Json     @default("{}")
+  scheduleCron String @default("")
+  emailTo   String   @default("")
+  createdAt DateTime @default(now())
+}
+
+model PrivacyRequest {
+  id          String   @id @default(cuid())
+  tenantId    String
+  branchId    String?
+  type        String // export | erasure
+  subjectName String
+  subjectEmail String @default("")
+  subjectMobile String @default("")
+  status      String  @default("pending")
+  notes       String  @default("")
+  createdAt   DateTime @default(now())
+  completedAt DateTime?
+}
+
+model CustomerConsent {
+  id         String   @id @default(cuid())
+  customerId String
+  channel    String // sms | whatsapp | email | push
+  optedIn    Boolean  @default(false)
+  source     String   @default("admin")
+  updatedAt  DateTime @updatedAt
+
+  @@unique([customerId, channel])
+}
+
+model NpsSurvey {
+  id          String   @id @default(cuid())
+  branchId    String
+  customerId  String?
+  score       Int
+  comment     String  @default("")
+  repairOrderId String?
+  createdAt   DateTime @default(now())
+}
+
+model ServiceReminder {
+  id          String   @id @default(cuid())
+  branchId    String
+  customerId  String
+  vehicleId   String?
+  dueAt       DateTime
+  channel     String   @default("whatsapp")
+  status      String   @default("scheduled") // scheduled | sent | cancelled
+  message     String   @default("")
+  createdAt   DateTime @default(now())
+}
+
+model LoyaltyProgram {
+  id          String   @id @default(cuid())
+  tenantId    String   @unique
+  name        String   @default("GarageOne Rewards")
+  pointsPerSar Float   @default(1)
+  isActive    Boolean  @default(true)
+  updatedAt   DateTime @updatedAt
+}
+
+model UserSession {
+  id         String   @id @default(cuid())
+  userId     String
+  tokenId    String   @unique
+  ip         String   @default("")
+  userAgent  String   @default("")
+  revoked    Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  expiresAt  DateTime
+}
+
+model ImpersonationLog {
+  id              String   @id @default(cuid())
+  actorUserId     String
+  targetUserId    String
+  reason          String   @default("")
+  createdAt       DateTime @default(now())
+  endedAt         DateTime?
+}
+
+model ApiCredential {
+  id        String   @id @default(cuid())
+  tenantId  String
+  name      String
+  keyPrefix String
+  keyHash   String
+  scopes    String[] @default([])
+  revoked   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  lastUsedAt DateTime?
+}
+
+model MobileDevice {
+  id          String   @id @default(cuid())
+  tenantId    String
+  branchId    String?
+  userId      String?
+  deviceId    String
+  platform    String   @default("android")
+  appVersion  String   @default("")
+  revoked     Boolean  @default(false)
+  lastSyncAt  DateTime?
+  createdAt   DateTime @default(now())
+
+  @@unique([tenantId, deviceId])
+}
+
+model SyncConflict {
+  id          String   @id @default(cuid())
+  tenantId    String
+  branchId    String?
+  deviceId    String   @default("")
+  entityType  String
+  entityId    String
+  resolution  String   @default("pending") // pending | server_wins | client_wins | merged
+  payload     Json     @default("{}")
+  createdAt   DateTime @default(now())
+  resolvedAt  DateTime?
+}
+
+model BackgroundJob {
+  id        String   @id @default(cuid())
+  tenantId  String?
+  name      String
+  status    String   @default("queued")
+  progress  Int      @default(0)
+  message   String   @default("")
+  createdAt DateTime @default(now())
+  finishedAt DateTime?
+}
+
+model AppRelease {
+  id           String   @id @default(cuid())
+  platform     String // android | ios | admin
+  version      String
+  forceUpdate  Boolean  @default(false)
+  notes        String   @default("")
+  rolloutPct   Int      @default(100)
+  createdAt    DateTime @default(now())
+}
+
+model SystemHealthSnapshot {
+  id        String   @id @default(cuid())
+  component String
+  status    String
+  detail    String   @default("")
+  createdAt DateTime @default(now())
+}
+
+/// Polymorphic optional media for any module entity (images / video / docs).
+model MediaAttachment {
+  id           String   @id @default(cuid())
+  tenantId     String
+  branchId     String?
+  entityType   String
+  entityId     String
+  kind         String   @default("image") // image | video | document
+  originalName String
+  storedName   String
+  mimeType     String
+  sizeBytes    Int
+  checksum     String
+  uploadedBy   String?
+  createdAt    DateTime @default(now())
+
+  @@index([tenantId, entityType, entityId])
+  @@index([entityType, entityId])
 }

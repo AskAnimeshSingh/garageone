@@ -14,6 +14,7 @@ import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
 import { CreateSupplierDto } from './dto/create-supplier.dto';
 import { IssuePartDto } from './dto/issue-part.dto';
 import { UpdatePartDto } from './dto/update-part.dto';
+import { UpdateSupplierDto } from './dto/update-supplier.dto';
 import { PartsService } from './parts.service';
 
 @Controller()
@@ -24,6 +25,12 @@ export class PartsController {
   @RequirePermissions('parts:read')
   listParts(@CurrentUser() user: RequestUser) {
     return this.parts.listParts(user.branchId);
+  }
+
+  @Get('parts/:id')
+  @RequirePermissions('parts:read')
+  getPart(@CurrentUser() user: RequestUser, @Param('id') id: string) {
+    return this.parts.getPart(user.branchId, id);
   }
 
   @Post('parts')
@@ -54,6 +61,12 @@ export class PartsController {
     return this.parts.listSuppliers(user.branchId);
   }
 
+  @Get('suppliers/:id')
+  @RequirePermissions('suppliers:read')
+  getSupplier(@CurrentUser() user: RequestUser, @Param('id') id: string) {
+    return this.parts.getSupplier(user.branchId, id);
+  }
+
   @Post('suppliers')
   @RequirePermissions('suppliers:write')
   createSupplier(
@@ -61,6 +74,16 @@ export class PartsController {
     @Body() dto: CreateSupplierDto,
   ) {
     return this.parts.createSupplier(user.branchId, dto);
+  }
+
+  @Patch('suppliers/:id')
+  @RequirePermissions('suppliers:write')
+  updateSupplier(
+    @CurrentUser() user: RequestUser,
+    @Param('id') id: string,
+    @Body() dto: UpdateSupplierDto,
+  ) {
+    return this.parts.updateSupplier(user.branchId, id, dto);
   }
 
   @Get('purchase-orders')

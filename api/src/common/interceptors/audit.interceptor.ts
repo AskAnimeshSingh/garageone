@@ -65,6 +65,8 @@ export class AuditInterceptor implements NestInterceptor {
           .create({
             data: {
               userId: req.user?.id,
+              tenantId: req.user?.tenantId,
+              branchId: req.user?.branchId,
               action,
               entity: controllerName,
               entityId,

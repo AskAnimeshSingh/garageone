@@ -17,6 +17,41 @@ const prisma = new PrismaClient();
 
 async function main() {
   await prisma.$transaction([
+    prisma.mediaAttachment.deleteMany(),
+    prisma.systemConfig.deleteMany(),
+    prisma.syncConflict.deleteMany(),
+    prisma.mobileDevice.deleteMany(),
+    prisma.backgroundJob.deleteMany(),
+    prisma.appRelease.deleteMany(),
+    prisma.systemHealthSnapshot.deleteMany(),
+    prisma.inAppNotification.deleteMany(),
+    prisma.notificationLog.deleteMany(),
+    prisma.alertRule.deleteMany(),
+    prisma.notificationTemplate.deleteMany(),
+    prisma.webhookEndpoint.deleteMany(),
+    prisma.integration.deleteMany(),
+    prisma.translationOverride.deleteMany(),
+    prisma.savedReportView.deleteMany(),
+    prisma.privacyRequest.deleteMany(),
+    prisma.customerConsent.deleteMany(),
+    prisma.npsSurvey.deleteMany(),
+    prisma.serviceReminder.deleteMany(),
+    prisma.loyaltyProgram.deleteMany(),
+    prisma.userSession.deleteMany(),
+    prisma.impersonationLog.deleteMany(),
+    prisma.apiCredential.deleteMany(),
+    prisma.commissionRule.deleteMany(),
+    prisma.exchangeRate.deleteMany(),
+    prisma.creditNote.deleteMany(),
+    prisma.chartAccount.deleteMany(),
+    prisma.approvalRequest.deleteMany(),
+    prisma.cycleCount.deleteMany(),
+    prisma.stockMovement.deleteMany(),
+    prisma.inspectionTemplate.deleteMany(),
+    prisma.laborCatalogItem.deleteMany(),
+    prisma.featureFlag.deleteMany(),
+    prisma.tenantSettings.deleteMany(),
+    prisma.subscriptionPlan.deleteMany(),
     prisma.partsIssue.deleteMany(),
     prisma.partLine.deleteMany(),
     prisma.laborLine.deleteMany(),
@@ -42,19 +77,162 @@ async function main() {
     prisma.customer.deleteMany(),
     prisma.auditLog.deleteMany(),
     prisma.user.deleteMany(),
+    prisma.role.deleteMany(),
     prisma.branch.deleteMany(),
     prisma.tenant.deleteMany(),
   ]);
 
+  await prisma.subscriptionPlan.createMany({
+    data: [
+      {
+        code: 'starter',
+        name: 'Starter',
+        description: 'Single location starter plan',
+        priceMonthly: 299,
+        maxUsers: 10,
+        maxVehicles: 200,
+        maxLocations: 1,
+        features: ['operations', 'parts', 'reports'],
+      },
+      {
+        code: 'professional',
+        name: 'Professional',
+        description: 'Multi-location with accounting & HR',
+        priceMonthly: 799,
+        maxUsers: 50,
+        maxVehicles: 2000,
+        maxLocations: 5,
+        features: [
+          'operations',
+          'parts',
+          'accounting',
+          'hr',
+          'crm',
+          'reports',
+          'integrations',
+        ],
+      },
+      {
+        code: 'enterprise',
+        name: 'Enterprise',
+        description: 'Full platform with custom limits',
+        priceMonthly: 1999,
+        maxUsers: 500,
+        maxVehicles: 50000,
+        maxLocations: 50,
+        features: ['all'],
+      },
+    ],
+  });
+
   const passwordHash = await bcrypt.hash('password', 10);
 
   const tenant = await prisma.tenant.create({
-    data: { name: 'GarageOne Demo' },
+    data: {
+      name: 'GarageOne Demo',
+      planCode: 'professional',
+      demoMode: true,
+      currency: 'SAR',
+      language: 'en',
+      timezone: 'Asia/Riyadh',
+      maxUsers: 50,
+      maxVehicles: 2000,
+      maxLocations: 5,
+    },
   });
 
   const branch = await prisma.branch.create({
-    data: { name: 'Main Workshop – Riyadh', tenantId: tenant.id },
+    data: {
+      name: 'Main Workshop – Riyadh',
+      tenantId: tenant.id,
+      code: 'RYD-01',
+      city: 'Riyadh',
+      bayCount: 6,
+    },
   });
+
+  await prisma.tenantSettings.create({
+    data: {
+      tenantId: tenant.id,
+      require2faAdmins: false,
+      poApprovalThreshold: 5000,
+      taxJurisdiction: 'SA-VAT',
+    },
+  });
+
+  await prisma.systemConfig.create({
+    data: {
+      tenantId: tenant.id,
+      appName: 'GarageOne',
+      tagline: 'Workshop Management',
+      primaryColor: '#f59e0b',
+      supportEmail: 'support@garageone.local',
+      mailMailer: 'smtp',
+      mailHost: '',
+      mailPort: 587,
+      mailEncryption: 'tls',
+      mailFromName: 'GarageOne',
+      mailFromAddress: '',
+      timezone: 'Asia/Riyadh',
+      currency: 'SAR',
+      defaultLanguage: 'en',
+    },
+  });
+
+  // System roles are synced at runtime by RolesService; seed placeholders with empty
+  // permissions so users can link roleId. Runtime ensureSystemRoles fills permissions.
+  const roleDefs: Array<{ key: UserRole; name: string; description: string }> = [
+    {
+      key: UserRole.SUPER_ADMIN,
+      name: 'System Super Admin',
+      description: 'Multi-branch owner',
+    },
+    {
+      key: UserRole.GARAGE_OWNER,
+      name: 'Branch Admin',
+      description: 'Full workshop operations',
+    },
+    {
+      key: UserRole.SERVICE_ADVISOR,
+      name: 'Service Advisor',
+      description: 'Front office',
+    },
+    {
+      key: UserRole.CONTROLLER,
+      name: 'Controller / Foreman',
+      description: 'Workshop floor',
+    },
+    {
+      key: UserRole.PARTS_MANAGER,
+      name: 'Parts Manager',
+      description: 'Parts & POs',
+    },
+    {
+      key: UserRole.ACCOUNTANT,
+      name: 'Accountant',
+      description: 'Invoicing',
+    },
+    {
+      key: UserRole.HR_ADMIN,
+      name: 'HR Admin',
+      description: 'HR',
+    },
+  ];
+  const roleByKey: Partial<Record<UserRole, string>> = {};
+  for (const def of roleDefs) {
+    const row = await prisma.role.create({
+      data: {
+        tenantId: tenant.id,
+        key: def.key,
+        name: def.name,
+        description: def.description,
+        permissions: [],
+        isSystem: true,
+        isActive: true,
+      },
+    });
+    roleByKey[def.key] = row.id;
+  }
 
   await prisma.user.create({
     data: {
@@ -62,6 +240,7 @@ async function main() {
       passwordHash,
       name: 'System Super Admin',
       role: UserRole.SUPER_ADMIN,
+      roleId: roleByKey[UserRole.SUPER_ADMIN],
       tenantId: tenant.id,
       branchId: branch.id,
     },
@@ -73,6 +252,7 @@ async function main() {
       passwordHash,
       name: 'Ahmed Al-Rashid',
       role: UserRole.GARAGE_OWNER,
+      roleId: roleByKey[UserRole.GARAGE_OWNER],
       tenantId: tenant.id,
       branchId: branch.id,
     },
@@ -84,6 +264,7 @@ async function main() {
       passwordHash,
       name: 'Sara Nasser',
       role: UserRole.SERVICE_ADVISOR,
+      roleId: roleByKey[UserRole.SERVICE_ADVISOR],
       tenantId: tenant.id,
       branchId: branch.id,
     },
@@ -95,6 +276,7 @@ async function main() {
       passwordHash,
       name: 'Omar Khalid',
       role: UserRole.CONTROLLER,
+      roleId: roleByKey[UserRole.CONTROLLER],
       tenantId: tenant.id,
       branchId: branch.id,
     },
@@ -106,6 +288,7 @@ async function main() {
       passwordHash,
       name: 'Layla Parts',
       role: UserRole.PARTS_MANAGER,
+      roleId: roleByKey[UserRole.PARTS_MANAGER],
       tenantId: tenant.id,
       branchId: branch.id,
     },
@@ -615,6 +798,232 @@ async function main() {
       phone: '0540001122',
       source: 'walk-in',
       stage: 'new',
+    },
+  });
+
+  await prisma.laborCatalogItem.createMany({
+    data: [
+      {
+        branchId: branch.id,
+        code: 'OIL-CHG',
+        name: 'Oil change',
+        category: 'routine',
+        durationMin: 45,
+        laborRate: 120,
+      },
+      {
+        branchId: branch.id,
+        code: 'BRAKE-INSP',
+        name: 'Brake inspection',
+        category: 'brakes',
+        durationMin: 60,
+        laborRate: 150,
+      },
+      {
+        branchId: branch.id,
+        code: 'DIAG',
+        name: 'Full diagnostics',
+        category: 'diagnostics',
+        durationMin: 90,
+        laborRate: 200,
+      },
+    ],
+  });
+
+  await prisma.inspectionTemplate.create({
+    data: {
+      branchId: branch.id,
+      name: 'Standard DVI',
+      description: 'Pre-service digital vehicle inspection',
+      areas: [
+        'Exterior',
+        'Tires',
+        'Brakes',
+        'Engine bay',
+        'Undercarriage',
+        'Interior',
+        'Battery',
+        'Lights',
+      ],
+    },
+  });
+
+  await prisma.chartAccount.createMany({
+    data: [
+      { tenantId: tenant.id, code: '1000', name: 'Cash', type: 'asset' },
+      { tenantId: tenant.id, code: '1100', name: 'Accounts Receivable', type: 'asset' },
+      { tenantId: tenant.id, code: '2000', name: 'Accounts Payable', type: 'liability' },
+      { tenantId: tenant.id, code: '4000', name: 'Service Revenue', type: 'revenue' },
+      { tenantId: tenant.id, code: '4100', name: 'Parts Revenue', type: 'revenue' },
+      { tenantId: tenant.id, code: '5000', name: 'Parts COGS', type: 'expense' },
+    ],
+  });
+
+  await prisma.integration.createMany({
+    data: [
+      { tenantId: tenant.id, provider: 'stripe', category: 'payment', sandboxMode: true },
+      { tenantId: tenant.id, provider: 'whatsapp_cloud', category: 'messaging', sandboxMode: true },
+      { tenantId: tenant.id, provider: 'quickbooks', category: 'accounting', sandboxMode: true },
+    ],
+  });
+
+  await prisma.notificationTemplate.createMany({
+    data: [
+      {
+        tenantId: tenant.id,
+        key: 'job_ready',
+        channel: 'whatsapp',
+        subject: 'Vehicle ready',
+        body: 'Your vehicle {{roNumber}} is ready for delivery.',
+      },
+      {
+        tenantId: tenant.id,
+        key: 'low_stock',
+        channel: 'push',
+        subject: 'Low stock',
+        body: 'Part {{partNumber}} is at or below reorder level.',
+      },
+    ],
+  });
+
+  const inboxSamples = [
+    {
+      title: 'New booking received',
+      body: 'Customer booked a service for tomorrow morning.',
+      type: 'info',
+      link: '/bookings',
+    },
+    {
+      title: 'Repair order RO-1001 awaiting parts',
+      body: 'Brake pads are on backorder. Advisor follow-up needed.',
+      type: 'warning',
+      link: '/repair-orders',
+    },
+    {
+      title: 'Low stock: Oil filter OF-204',
+      body: 'Quantity is at reorder level in main branch.',
+      type: 'alert',
+      link: '/parts',
+    },
+    {
+      title: 'Invoice INV-204 paid',
+      body: 'Payment of SAR 1,250 received via card.',
+      type: 'success',
+      link: '/accounting',
+    },
+    {
+      title: 'Inspection completed',
+      body: 'Digital inspection for plate ABC-1234 is ready for customer approval.',
+      type: 'info',
+      link: '/inspections',
+    },
+    {
+      title: 'Job board update',
+      body: 'Bay 2 marked a job as ready for QC.',
+      type: 'info',
+      link: '/job-board',
+    },
+    {
+      title: 'Purchase order approved',
+      body: 'PO-88 for supplier AutoParts Co. is approved.',
+      type: 'success',
+      link: '/purchase-orders',
+    },
+    {
+      title: 'Staff leave request',
+      body: 'A technician submitted leave for next week.',
+      type: 'info',
+      link: '/hr',
+    },
+    {
+      title: 'CRM campaign started',
+      body: 'Spring service reminder campaign is live.',
+      type: 'info',
+      link: '/crm',
+    },
+    {
+      title: 'System settings updated',
+      body: 'SMTP configuration was saved successfully.',
+      type: 'success',
+      link: '/settings/system',
+    },
+    {
+      title: 'Weekly report ready',
+      body: 'Workshop performance report for last week is available.',
+      type: 'info',
+      link: '/reports',
+    },
+    {
+      title: 'Welcome to GarageOne',
+      body: 'Your workshop admin inbox is ready. Use the bell for latest updates.',
+      type: 'info',
+      link: '/notifications',
+    },
+  ];
+
+  for (const user of [owner, advisor]) {
+    await prisma.inAppNotification.createMany({
+      data: inboxSamples.map((n, i) => ({
+        tenantId: tenant.id,
+        userId: user.id,
+        title: n.title,
+        body: n.body,
+        type: n.type,
+        link: n.link,
+        readAt: i > 7 ? new Date() : null,
+        createdAt: new Date(Date.now() - i * 36e5),
+      })),
+    });
+  }
+
+  await prisma.alertRule.createMany({
+    data: [
+      {
+        tenantId: tenant.id,
+        branchId: branch.id,
+        name: 'Low stock alert',
+        eventType: 'low_stock',
+        threshold: 1,
+        channels: ['push'],
+      },
+      {
+        tenantId: tenant.id,
+        branchId: branch.id,
+        name: 'Job overdue 72h',
+        eventType: 'job_overdue',
+        threshold: 72,
+        channels: ['push', 'email'],
+      },
+    ],
+  });
+
+  await prisma.loyaltyProgram.create({
+    data: { tenantId: tenant.id, name: 'GarageOne Rewards', pointsPerSar: 1 },
+  });
+
+  await prisma.featureFlag.createMany({
+    data: [
+      { tenantId: tenant.id, key: 'offline_sync', enabled: true, note: 'Mobile offline sync' },
+      { tenantId: tenant.id, key: 'e_invoicing', enabled: false, note: 'KSA e-invoicing' },
+      { tenantId: tenant.id, key: 'ai_assist', enabled: false, note: 'AI report assistance' },
+    ],
+  });
+
+  await prisma.appRelease.create({
+    data: {
+      platform: 'admin',
+      version: '1.0.0',
+      notes: 'Initial admin panel release',
+      rolloutPct: 100,
+    },
+  });
+
+  await prisma.commissionRule.create({
+    data: {
+      branchId: branch.id,
+      name: 'Technician upsell 5%',
+      roleTarget: 'technician',
+      percent: 5,
     },
   });
 

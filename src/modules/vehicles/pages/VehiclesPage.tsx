@@ -1,13 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Eye, Pencil, Plus } from 'lucide-react'
 import { listVehicles } from '@/shared/api/workshopApi'
 import { useCustomerVehicleMaps } from '@/shared/hooks/useCustomerVehicleMaps'
+import { usePermissions } from '@/shared/hooks/usePermissions'
 import { PageHeader } from '@/shared/components/ui/PageHeader'
 import { Button } from '@/shared/components/ui/Button'
 import { fullName } from '@/shared/utils/format'
 
 export function VehiclesPage() {
+  const navigate = useNavigate()
+  const { can } = usePermissions()
+  const canWrite = can('vehicles:write')
   const { data: vehicles = [], isLoading } = useQuery({
     queryKey: ['vehicles'],
     queryFn: () => listVehicles(),
@@ -20,12 +24,14 @@ export function VehiclesPage() {
         title="Vehicles"
         subtitle="Chassis must be 17 characters. Manufacturer → model cascading dropdowns."
         actions={
-          <Link to="/vehicles/new">
-            <Button>
-              <Plus className="h-4 w-4" />
-              New vehicle
-            </Button>
-          </Link>
+          canWrite ? (
+            <Link to="/vehicles/new">
+              <Button>
+                <Plus className="h-4 w-4" />
+                New vehicle
+              </Button>
+            </Link>
+          ) : undefined
         }
       />
 
@@ -38,12 +44,13 @@ export function VehiclesPage() {
               <th className="px-4 py-3 font-medium">Chassis</th>
               <th className="px-4 py-3 font-medium">Customer</th>
               <th className="px-4 py-3 font-medium">Mileage</th>
+              <th className="px-4 py-3 font-medium text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-steel-100">
             {isLoading && (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-steel-500">
+                <td colSpan={6} className="px-4 py-8 text-steel-500">
                   Loading…
                 </td>
               </tr>
@@ -51,11 +58,15 @@ export function VehiclesPage() {
             {vehicles.map((v) => {
               const c = getCustomer(v.customerId)
               return (
-                <tr key={v.id} className="hover:bg-steel-50/70">
+                <tr
+                  key={v.id}
+                  className="cursor-pointer hover:bg-steel-50/70"
+                  onClick={() => navigate(`/vehicles/${v.id}`)}
+                >
                   <td className="px-4 py-3">
-                    <Link to={`/vehicles/${v.id}`} className="font-medium hover:underline">
+                    <p className="font-medium text-steel-900">
                       {v.manufacturer} {v.model}
-                    </Link>
+                    </p>
                     <p className="text-xs text-steel-500">{v.year}</p>
                   </td>
                   <td className="px-4 py-3 font-mono text-xs">{v.plateNumber}</td>
@@ -64,6 +75,27 @@ export function VehiclesPage() {
                     {c ? fullName(c.firstName, c.secondName) : '—'}
                   </td>
                   <td className="px-4 py-3">{v.mileageKm?.toLocaleString() ?? '—'} km</td>
+                  <td
+                    className="px-4 py-3 text-right"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="inline-flex gap-1">
+                      <Link to={`/vehicles/${v.id}`}>
+                        <Button size="sm" variant="secondary">
+                          <Eye className="h-3.5 w-3.5" />
+                          View
+                        </Button>
+                      </Link>
+                      {canWrite && (
+                        <Link to={`/vehicles/${v.id}/edit`}>
+                          <Button size="sm" variant="secondary">
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </Button>
+                        </Link>
+                      )}
+                    </div>
+                  </td>
                 </tr>
               )
             })}

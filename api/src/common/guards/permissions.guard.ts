@@ -5,7 +5,6 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { UserRole } from '@prisma/client';
 import type { RequestUser } from '../../auth/auth.types';
 import {
   PERMISSIONS_KEY,
@@ -14,8 +13,9 @@ import {
 } from '../decorators/permissions.decorator';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import {
-  roleHasAllPermissions,
-  roleHasAnyPermission,
+  hasAllPermissions,
+  hasAnyPermission,
+  permissionsForRole,
   type Permission,
 } from '../rbac/permissions';
 
@@ -51,15 +51,19 @@ export class PermissionsGuard implements CanActivate {
       throw new ForbiddenException('Missing role on user');
     }
 
-    const role = user.role as UserRole;
+    const owned =
+      user.permissions?.length > 0
+        ? user.permissions
+        : permissionsForRole(user.role);
+
     const ok =
       mode === 'any'
-        ? roleHasAnyPermission(role, required)
-        : roleHasAllPermissions(role, required);
+        ? hasAnyPermission(owned, required)
+        : hasAllPermissions(owned, required);
 
     if (!ok) {
       throw new ForbiddenException(
-        `Role "${role}" lacks required permission(s): ${required.join(', ')}`,
+        `Lacks required permission(s): ${required.join(', ')}`,
       );
     }
     return true;

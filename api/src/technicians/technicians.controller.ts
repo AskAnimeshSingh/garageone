@@ -1,7 +1,17 @@
-import { Body, Controller, Get, Param, Patch } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../common/decorators/permissions.decorator';
 import type { RequestUser } from '../auth/auth.types';
+import { CreateTechnicianDto } from './dto/create-technician.dto';
 import { UpdateTechnicianDto } from './dto/update-technician.dto';
 import { TechniciansService } from './technicians.service';
 
@@ -11,8 +21,25 @@ export class TechniciansController {
   constructor(private readonly technicians: TechniciansService) {}
 
   @Get()
-  list(@CurrentUser() user: RequestUser) {
-    return this.technicians.list(user.branchId);
+  list(
+    @CurrentUser() user: RequestUser,
+    @Query('includeInactive') includeInactive?: string,
+  ) {
+    return this.technicians.list(
+      user.branchId,
+      includeInactive === '1' || includeInactive === 'true',
+    );
+  }
+
+  @Get(':id')
+  get(@CurrentUser() user: RequestUser, @Param('id') id: string) {
+    return this.technicians.get(user.branchId, id);
+  }
+
+  @Post()
+  @RequirePermissions('technicians:write')
+  create(@CurrentUser() user: RequestUser, @Body() dto: CreateTechnicianDto) {
+    return this.technicians.create(user.branchId, dto);
   }
 
   @Patch(':id')
@@ -23,5 +50,11 @@ export class TechniciansController {
     @Body() dto: UpdateTechnicianDto,
   ) {
     return this.technicians.update(user.branchId, id, dto);
+  }
+
+  @Delete(':id')
+  @RequirePermissions('technicians:write')
+  remove(@CurrentUser() user: RequestUser, @Param('id') id: string) {
+    return this.technicians.remove(user.branchId, id);
   }
 }

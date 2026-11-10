@@ -1,9 +1,16 @@
+import { useEffect, useState } from 'react'
 import { useForm, type Resolver } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { createVehicle, listCustomers } from '@/shared/api/workshopApi'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import {
+  createVehicle,
+  getVehicleById,
+  listCustomers,
+  updateVehicle,
+} from '@/shared/api/workshopApi'
+import { getApiErrorMessage } from '@/shared/api/http'
 import { MANUFACTURER_LIST, MANUFACTURERS } from '@/shared/data/manufacturers'
 import {
   FUEL_TYPE_OPTIONS,
@@ -18,7 +25,6 @@ import { Button } from '@/shared/components/ui/Button'
 import { Card } from '@/shared/components/ui/Card'
 import { cn } from '@/shared/utils/cn'
 import { fullName } from '@/shared/utils/format'
-import { useState } from 'react'
 
 const schema = z.object({
   customerId: z.string().min(1, 'Select customer'),
@@ -44,19 +50,35 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>
 
+function sliceDate(iso?: string) {
+  return iso ? iso.slice(0, 10) : ''
+}
+
 export function VehicleFormPage() {
+  const { id } = useParams()
+  const isEdit = Boolean(id)
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [apiError, setApiError] = useState('')
   const [preferences, setPreferences] = useState<string[]>([])
-  const { data: customers = [] } = useQuery({ queryKey: ['customers'], queryFn: () => listCustomers() })
+  const { data: customers = [] } = useQuery({
+    queryKey: ['customers'],
+    queryFn: () => listCustomers(),
+  })
+
+  const { data: existing, isLoading } = useQuery({
+    queryKey: ['vehicle', id],
+    queryFn: () => getVehicleById(id!),
+    enabled: isEdit,
+  })
 
   const {
     register,
     handleSubmit,
     watch,
     setValue,
+    reset,
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(schema) as Resolver<FormValues>,
@@ -80,6 +102,29 @@ export function VehicleFormPage() {
     },
   })
 
+  useEffect(() => {
+    if (!existing) return
+    reset({
+      customerId: existing.customerId,
+      chassis: existing.chassis,
+      plateNumber: existing.plateNumber,
+      manufacturer: existing.manufacturer,
+      model: existing.model,
+      year: existing.year,
+      registrationDate: sliceDate(existing.registrationDate),
+      mileageKm: existing.mileageKm,
+      color: existing.color ?? '',
+      fuelType: existing.fuelType ?? '',
+      transmission: existing.transmission ?? '',
+      engineNumber: existing.engineNumber ?? '',
+      nextServiceDueKm: existing.nextServiceDueKm,
+      nextServiceDueDate: sliceDate(existing.nextServiceDueDate),
+      insuranceExpiry: sliceDate(existing.insuranceExpiry),
+      vinNotes: existing.vinNotes ?? '',
+    })
+    setPreferences(existing.preferences ?? [])
+  }, [existing, reset])
+
   const manufacturer = watch('manufacturer')
   const models = MANUFACTURERS[manufacturer] ?? []
 
@@ -90,21 +135,47 @@ export function VehicleFormPage() {
   }
 
   const mutation = useMutation({
-    mutationFn: createVehicle,
+    mutationFn: (values: FormValues) => {
+      const payload = {
+        customerId: values.customerId,
+        chassis: values.chassis.toUpperCase(),
+        plateNumber: values.plateNumber,
+        manufacturer: values.manufacturer,
+        model: values.model,
+        year: values.year,
+        registrationDate: values.registrationDate,
+        preferences,
+        mileageKm: values.mileageKm,
+        color: values.color || undefined,
+        fuelType: values.fuelType || undefined,
+        transmission: values.transmission || undefined,
+        engineNumber: values.engineNumber || undefined,
+        nextServiceDueKm: values.nextServiceDueKm,
+        nextServiceDueDate: values.nextServiceDueDate || undefined,
+        insuranceExpiry: values.insuranceExpiry || undefined,
+        vinNotes: values.vinNotes || undefined,
+      }
+      return isEdit ? updateVehicle(id!, payload) : createVehicle(payload)
+    },
     onSuccess: (vehicle) => {
-      qc.invalidateQueries({ queryKey: ['vehicles'] })
+      void qc.invalidateQueries({ queryKey: ['vehicles'] })
+      void qc.invalidateQueries({ queryKey: ['vehicle', vehicle.id] })
       navigate(`/vehicles/${vehicle.id}`)
     },
-    onError: (e: Error) => setApiError(e.message),
+    onError: (e) => setApiError(getApiErrorMessage(e)),
   })
+
+  if (isEdit && isLoading) {
+    return <p className="text-sm text-steel-500">Loading vehicle…</p>
+  }
 
   return (
     <div>
       <PageHeader
-        title="New vehicle"
+        title={isEdit ? 'Edit vehicle' : 'New vehicle'}
         subtitle="Smart registration (VIN / card scan) can be plugged into the chassis field later."
         actions={
-          <Link to="/vehicles">
+          <Link to={isEdit ? `/vehicles/${id}` : '/vehicles'}>
             <Button variant="secondary">Cancel</Button>
           </Link>
         }
@@ -113,25 +184,7 @@ export function VehicleFormPage() {
         className="space-y-4"
         onSubmit={handleSubmit((values) => {
           setApiError('')
-          mutation.mutate({
-            customerId: values.customerId,
-            chassis: values.chassis.toUpperCase(),
-            plateNumber: values.plateNumber,
-            manufacturer: values.manufacturer,
-            model: values.model,
-            year: values.year,
-            registrationDate: values.registrationDate,
-            preferences,
-            mileageKm: values.mileageKm,
-            color: values.color || undefined,
-            fuelType: values.fuelType || undefined,
-            transmission: values.transmission || undefined,
-            engineNumber: values.engineNumber || undefined,
-            nextServiceDueKm: values.nextServiceDueKm,
-            nextServiceDueDate: values.nextServiceDueDate || undefined,
-            insuranceExpiry: values.insuranceExpiry || undefined,
-            vinNotes: values.vinNotes || undefined,
-          })
+          mutation.mutate(values)
         })}
       >
         <Card title="Identity">
@@ -224,7 +277,7 @@ export function VehicleFormPage() {
 
         {apiError && <p className="text-sm text-danger-500">{apiError}</p>}
         <Button type="submit" disabled={mutation.isPending}>
-          {mutation.isPending ? 'Saving…' : 'Create vehicle'}
+          {mutation.isPending ? 'Saving…' : isEdit ? 'Save changes' : 'Create vehicle'}
         </Button>
       </form>
     </div>

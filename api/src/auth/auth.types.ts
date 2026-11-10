@@ -6,6 +6,8 @@ export interface AuthUserResponse {
   email: string;
   name: string;
   role: string;
+  roleId: string | null;
+  roleName: string | null;
   branchId: string;
   branchName: string;
   tenantId: string;
@@ -19,8 +21,10 @@ export interface RequestUser {
   email: string;
   name: string;
   role: UserRole;
+  roleId: string | null;
   branchId: string;
   tenantId: string;
+  permissions: Permission[];
 }
 
 export interface JwtPayload {
