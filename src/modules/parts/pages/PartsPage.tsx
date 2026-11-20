@@ -1,8 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
-import { Eye, Pencil, Plus } from 'lucide-react'
-import { listParts } from '@/shared/api/adminApi'
+import { Eye, Pencil, Plus, Trash2 } from 'lucide-react'
+import { deletePart, listParts } from '@/shared/api/adminApi'
 import { usePermissions } from '@/shared/hooks/usePermissions'
+import { useWorkshopScope } from '@/shared/hooks/useWorkshopScope'
 import { PageHeader } from '@/shared/components/ui/PageHeader'
 import { Button } from '@/shared/components/ui/Button'
 import { Badge } from '@/shared/components/ui/Badge'
@@ -10,10 +11,16 @@ import { formatCurrency } from '@/shared/utils/format'
 
 export function PartsPage() {
   const navigate = useNavigate()
+  const workshopScope = useWorkshopScope()
   const { can } = usePermissions()
   const canWrite = can('parts:write')
+  const qc = useQueryClient()
+  const remove = useMutation({
+    mutationFn: deletePart,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['parts'] }),
+  })
   const { data: parts = [], isLoading } = useQuery({
-    queryKey: ['parts'],
+    queryKey: ['parts', workshopScope],
     queryFn: listParts,
   })
 
@@ -103,6 +110,16 @@ export function PartsPage() {
                             Edit
                           </Button>
                         </Link>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          disabled={remove.isPending}
+                          onClick={() => {
+                            if (confirm(`Delete part ${p.partNumber}?`)) remove.mutate(p.id)
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
                       </>
                     )}
                   </div>

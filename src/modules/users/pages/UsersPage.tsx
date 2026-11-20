@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { Link } from 'react-router-dom'
@@ -28,7 +28,7 @@ type CreateForm = {
   name: string
   email: string
   password: string
-  roleId: string
+  roleIds: string[]
   branchId: string
 }
 
@@ -36,9 +36,74 @@ type EditForm = {
   name: string
   email: string
   password: string
-  roleId: string
+  roleIds: string[]
   branchId: string
   isActive: string
+}
+
+function RoleMultiPicker({
+  roles,
+  value,
+  onChange,
+}: {
+  roles: RoleDefinition[]
+  value: string[]
+  onChange: (ids: string[]) => void
+}) {
+  const toggle = (id: string) => {
+    if (value.includes(id)) {
+      if (value.length <= 1) return
+      onChange(value.filter((x) => x !== id))
+      return
+    }
+    onChange([...value, id])
+  }
+  return (
+    <div className="md:col-span-2 space-y-2">
+      <span className="text-sm font-medium text-steel-700">Roles</span>
+      <p className="text-xs text-steel-500">
+        Select one or more. The first selected role is the primary role (login
+        permissions are combined).
+      </p>
+      <MotionOptionGrid className="grid gap-2 sm:grid-cols-2">
+        {roles.map((r) => {
+          const checked = value.includes(r.id)
+          const primary = value[0] === r.id
+          return (
+            <label
+              key={r.id}
+              className="flex cursor-pointer items-start gap-2 rounded-md border border-steel-100 p-2 hover:bg-steel-50"
+            >
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={checked}
+                onChange={() => toggle(r.id)}
+              />
+              <span className="text-sm text-steel-800">
+                {r.isSystem ? r.name : `${r.name} (custom)`}
+                {primary && checked && (
+                  <span className="ms-1 text-xs font-medium text-amber-700">
+                    (primary)
+                  </span>
+                )}
+              </span>
+            </label>
+          )
+        })}
+      </MotionOptionGrid>
+    </div>
+  )
+}
+
+function MotionOptionGrid({
+  className,
+  children,
+}: {
+  className?: string
+  children: ReactNode
+}) {
+  return <div className={className}>{children}</div>
 }
 
 function roleLabel(role: RoleDefinition | undefined, fallbackRole?: UserRole) {
@@ -75,7 +140,7 @@ export function UsersPage() {
     if (isSuperAdmin) {
       return roles.filter((r) => r.key === 'GARAGE_OWNER')
     }
-    // Branch admin: system staff roles + custom (not Super Admin / Branch Admin)
+    // Workshop admin: system staff roles + custom (not Super Admin / Workshop Admin)
     return roles.filter(
       (r) =>
         r.key !== 'SUPER_ADMIN' &&
@@ -97,7 +162,7 @@ export function UsersPage() {
       name: '',
       email: '',
       password: '',
-      roleId: '',
+      roleIds: [],
       branchId: '',
     },
   })
@@ -107,27 +172,36 @@ export function UsersPage() {
       name: '',
       email: '',
       password: '',
-      roleId: '',
+      roleIds: [],
       branchId: '',
       isActive: 'true',
     },
   })
 
+  const createRoleIds = form.watch('roleIds')
+  const editRoleIds = editForm.watch('roleIds')
+
   useEffect(() => {
     if (!assignableRoles.length) return
-    const current = form.getValues('roleId')
-    if (!current || !assignableRoles.some((r) => r.id === current)) {
-      form.setValue('roleId', assignableRoles[0].id)
+    const current = form.getValues('roleIds')
+    if (!current.length || !current.every((id) => assignableRoles.some((r) => r.id === id))) {
+      form.setValue('roleIds', [assignableRoles[0].id])
     }
   }, [assignableRoles, form])
 
   useEffect(() => {
     if (!editingUser) return
+    const ids =
+      editingUser.roleIds?.length
+        ? editingUser.roleIds
+        : editingUser.roleId
+          ? [editingUser.roleId]
+          : []
     editForm.reset({
       name: editingUser.name,
       email: editingUser.email,
       password: '',
-      roleId: editingUser.roleId ?? '',
+      roleIds: ids,
       branchId: editingUser.branchId,
       isActive: editingUser.isActive ? 'true' : 'false',
     })
@@ -142,7 +216,7 @@ export function UsersPage() {
         name: '',
         email: '',
         password: '',
-        roleId: assignableRoles[0]?.id ?? '',
+        roleIds: assignableRoles[0] ? [assignableRoles[0].id] : [],
         branchId: '',
       })
       setError('')
@@ -158,7 +232,7 @@ export function UsersPage() {
       id: string
       name?: string
       email?: string
-      roleId?: string
+      roleIds?: string[]
       branchId?: string
       isActive?: boolean
       password?: string
@@ -204,7 +278,7 @@ export function UsersPage() {
   }
 
   const branchOptions = [
-    { value: '', label: 'Select branch…' },
+    { value: '', label: 'Select workshop…' },
     ...(branches as Array<{ id: string; name: string; code?: string }>).map(
       (b) => ({
         value: b.id,
@@ -213,16 +287,20 @@ export function UsersPage() {
     ),
   ]
 
-  const selectedCreateRole = roles.find((r) => r.id === form.watch('roleId'))
-  const selectedEditRole = roles.find((r) => r.id === editForm.watch('roleId'))
+  const selectedCreateRoles = createRoleIds
+    .map((id) => roles.find((r) => r.id === id))
+    .filter(Boolean) as RoleDefinition[]
+  const selectedEditRoles = editRoleIds
+    .map((id) => roles.find((r) => r.id === id))
+    .filter(Boolean) as RoleDefinition[]
 
   return (
     <div>
       <PageHeader
-        title={isSuperAdmin ? 'Branch admins & staff' : 'Staff users'}
+        title={isSuperAdmin ? 'Workshop admins & staff' : 'Staff users'}
         subtitle={
           isSuperAdmin
-            ? 'Create and edit Branch Admins. You can view staff across branches.'
+            ? 'Create and edit Workshop Admins. You can view staff across workshops.'
             : 'Assign system or custom roles. Create custom roles under Roles & permissions.'
         }
         actions={
@@ -248,7 +326,7 @@ export function UsersPage() {
                 name: string
                 email: string
                 isActive: boolean
-                roleId?: string
+                roleIds?: string[]
                 branchId?: string
                 password?: string
               } = {
@@ -260,7 +338,7 @@ export function UsersPage() {
               if (isSuperAdmin) {
                 patch.branchId = v.branchId
               } else if (editingUser.id !== actor?.id) {
-                patch.roleId = v.roleId
+                patch.roleIds = v.roleIds
               }
               if (v.password.trim()) patch.password = v.password.trim()
               update.mutate(patch)
@@ -283,18 +361,15 @@ export function UsersPage() {
             />
             {isSuperAdmin ? (
               <Select
-                label="Branch"
+                label="Workshop"
                 options={branchOptions.filter((o) => o.value)}
                 {...editForm.register('branchId', { required: true })}
               />
             ) : editingUser.id !== actor?.id ? (
-              <Select
-                label="Role"
-                options={assignableRoles.map((r) => ({
-                  value: r.id,
-                  label: r.isSystem ? r.name : `${r.name} (custom)`,
-                }))}
-                {...editForm.register('roleId', { required: true })}
+              <RoleMultiPicker
+                roles={assignableRoles}
+                value={editRoleIds}
+                onChange={(ids) => editForm.setValue('roleIds', ids)}
               />
             ) : (
               <div className="flex items-end">
@@ -313,15 +388,14 @@ export function UsersPage() {
               ]}
               {...editForm.register('isActive')}
             />
-            {!isSuperAdmin && editingUser.id !== actor?.id && selectedEditRole && (
+            {!isSuperAdmin && editingUser.id !== actor?.id && selectedEditRoles.length > 0 && (
               <div className="md:col-span-2 rounded-md border border-steel-100 bg-steel-50 p-3 text-xs text-steel-600">
                 <p className="mb-1 font-medium text-steel-800">
-                  {selectedEditRole.name} — {selectedEditRole.permissions.length}{' '}
-                  permissions
+                  {selectedEditRoles.map((r) => r.name).join(' + ')} — combined
+                  permissions at login
                 </p>
                 <p className="text-steel-500">
-                  Change checkboxes on the Roles page; they apply to everyone with this
-                  role.
+                  Edit role permission templates on the Roles page.
                 </p>
               </div>
             )}
@@ -343,7 +417,7 @@ export function UsersPage() {
 
       {can('users:write') && !editingId && (
         <Card
-          title={isSuperAdmin ? 'Create Branch Admin' : 'Invite staff user'}
+          title={isSuperAdmin ? 'Create Workshop Admin' : 'Invite staff user'}
           className="mb-6"
         >
           <form
@@ -353,9 +427,9 @@ export function UsersPage() {
                 name: v.name,
                 email: v.email,
                 password: v.password,
-                roleId: isSuperAdmin
-                  ? assignableRoles[0]?.id ?? v.roleId
-                  : v.roleId,
+                ...(isSuperAdmin
+                  ? { roleId: assignableRoles[0]?.id }
+                  : { roleIds: v.roleIds }),
                 branchId: isSuperAdmin ? v.branchId : undefined,
               }),
             )}
@@ -374,34 +448,30 @@ export function UsersPage() {
             />
             {isSuperAdmin ? (
               <Select
-                label="Branch *"
+                label="Workshop *"
                 options={branchOptions}
                 {...form.register('branchId', { required: true })}
               />
             ) : (
-              <Select
-                label="Role"
-                options={assignableRoles.map((r) => ({
-                  value: r.id,
-                  label: r.isSystem ? r.name : `${r.name} (custom)`,
-                }))}
-                {...form.register('roleId', { required: true })}
+              <RoleMultiPicker
+                roles={assignableRoles}
+                value={createRoleIds}
+                onChange={(ids) => form.setValue('roleIds', ids)}
               />
             )}
             {isSuperAdmin && (
               <div className="md:col-span-2 rounded-md border border-steel-100 bg-steel-50 p-3 text-xs text-steel-600">
-                Role is fixed to <strong>Branch Admin (Workshop Admin)</strong>.
+                Role is fixed to <strong>Workshop Admin</strong>.
               </div>
             )}
-            {!isSuperAdmin && selectedCreateRole && (
+            {!isSuperAdmin && selectedCreateRoles.length > 0 && (
               <div className="md:col-span-2 rounded-md border border-steel-100 bg-steel-50 p-3 text-xs text-steel-600">
                 <p className="mb-1 font-medium text-steel-800">
-                  {selectedCreateRole.name} — {selectedCreateRole.permissions.length}{' '}
-                  permissions
+                  {selectedCreateRoles.map((r) => r.name).join(' + ')}
                 </p>
-                {!selectedCreateRole.isSystem && (
+                {selectedCreateRoles.some((r) => !r.isSystem) && (
                   <p>
-                    Custom role — edit permissions on{' '}
+                    Custom roles — edit templates on{' '}
                     <Link className="underline" to="/roles">
                       Roles & permissions
                     </Link>
@@ -415,7 +485,7 @@ export function UsersPage() {
                 {create.isPending
                   ? 'Creating…'
                   : isSuperAdmin
-                    ? 'Create Branch Admin'
+                    ? 'Create Workshop Admin'
                     : 'Create user'}
               </Button>
             </div>
@@ -423,7 +493,7 @@ export function UsersPage() {
         </Card>
       )}
 
-      <Card title={isSuperAdmin ? 'All staff' : 'Branch staff'}>
+      <Card title={isSuperAdmin ? 'All staff' : 'Workshop staff'}>
         {isLoading ? (
           <p className="text-sm text-steel-500">Loading…</p>
         ) : (
@@ -432,7 +502,7 @@ export function UsersPage() {
               <thead className="text-xs tracking-wide text-steel-500 uppercase">
                 <tr>
                   <th className="pb-2 font-medium">User</th>
-                  <th className="pb-2 font-medium">Branch</th>
+                  <th className="pb-2 font-medium">Workshop</th>
                   <th className="pb-2 font-medium">Role</th>
                   <th className="pb-2 font-medium">Status</th>
                   <th className="pb-2 font-medium">Actions</th>
@@ -456,9 +526,13 @@ export function UsersPage() {
                       </td>
                       <td className="py-3 text-steel-700">{u.branchName || '—'}</td>
                       <td className="py-3">
-                        <Badge>
-                          {u.roleName ?? roleLabel(roleDef, u.role)}
-                        </Badge>
+                        <div className="flex flex-wrap gap-1">
+                          {(u.roleNames?.length ? u.roleNames : [
+                            u.roleName ?? roleLabel(roleDef, u.role),
+                          ]).map((label) => (
+                            <Badge key={label}>{label}</Badge>
+                          ))}
+                        </div>
                       </td>
                       <td className="py-3">
                         <Badge tone={u.isActive ? 'green' : 'slate'}>

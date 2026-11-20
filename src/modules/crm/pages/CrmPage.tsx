@@ -3,9 +3,12 @@ import { useForm } from 'react-hook-form'
 import {
   createCampaign,
   createLead,
+  deleteCampaign,
+  deleteLead,
   getLead,
   listCampaigns,
   listLeads,
+  updateCampaign,
   updateLead,
 } from '@/shared/api/adminApi'
 import {
@@ -33,6 +36,7 @@ export function CrmPage() {
   const [error, setError] = useState('')
   const [mediaCampaignId, setMediaCampaignId] = useState<string | null>(null)
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null)
+  const [editingCampaignId, setEditingCampaignId] = useState<string | null>(null)
 
   const { data: leads = [] } = useQuery({ queryKey: ['leads'], queryFn: listLeads })
   const { data: campaigns = [] } = useQuery({ queryKey: ['campaigns'], queryFn: listCampaigns })
@@ -147,6 +151,39 @@ export function CrmPage() {
       notes: selectedLead.notes ?? '',
     })
   }, [selectedLead, detailForm])
+
+  const removeLead = useMutation({
+    mutationFn: deleteLead,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['leads'] })
+      setSelectedLeadId(null)
+    },
+    onError: (e) => setError(getApiErrorMessage(e)),
+  })
+
+  const removeCampaign = useMutation({
+    mutationFn: deleteCampaign,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['campaigns'] })
+      setEditingCampaignId(null)
+    },
+    onError: (e) => setError(getApiErrorMessage(e)),
+  })
+
+  const patchCampaign = useMutation({
+    mutationFn: ({
+      id,
+      patch,
+    }: {
+      id: string
+      patch: Parameters<typeof updateCampaign>[1]
+    }) => updateCampaign(id, patch),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['campaigns'] })
+      setEditingCampaignId(null)
+    },
+    onError: (e) => setError(getApiErrorMessage(e)),
+  })
 
   const saveLead = useMutation({
     mutationFn: (vals: LeadDetailValues) =>
@@ -269,6 +306,18 @@ export function CrmPage() {
                         Contacted
                       </Button>
                     )}
+                    {canWrite && (
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        disabled={removeLead.isPending}
+                        onClick={() => {
+                          if (confirm(`Delete lead ${l.name}?`)) removeLead.mutate(l.id)
+                        }}
+                      >
+                        Delete
+                      </Button>
+                    )}
                   </div>
                 </li>
               ))}
@@ -297,9 +346,21 @@ export function CrmPage() {
                 <Input label="Assigned to" {...detailForm.register('assignedTo')} />
                 <Textarea label="Notes" {...detailForm.register('notes')} />
                 {canWrite && (
-                  <Button type="submit" disabled={saveLead.isPending}>
-                    {saveLead.isPending ? 'Saving…' : 'Save lead'}
-                  </Button>
+                  <>
+                    <Button type="submit" disabled={saveLead.isPending}>
+                      {saveLead.isPending ? 'Saving…' : 'Save lead'}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="danger"
+                      disabled={removeLead.isPending}
+                      onClick={() => {
+                        if (confirm('Delete this lead?')) removeLead.mutate(selectedLeadId)
+                      }}
+                    >
+                      Delete lead
+                    </Button>
+                  </>
                 )}
               </form>
             </Card>
@@ -317,17 +378,72 @@ export function CrmPage() {
                     </p>
                     <p className="mt-1 text-steel-600">{c.message}</p>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    type="button"
-                    onClick={() =>
-                      setMediaCampaignId((id) => (id === c.id ? null : c.id))
-                    }
-                  >
-                    Attachments
-                  </Button>
+                  <div className="flex flex-wrap gap-1">
+                    {canWrite && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        type="button"
+                        onClick={() =>
+                          setEditingCampaignId((id) => (id === c.id ? null : c.id))
+                        }
+                      >
+                        {editingCampaignId === c.id ? 'Close edit' : 'Edit'}
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      type="button"
+                      onClick={() =>
+                        setMediaCampaignId((id) => (id === c.id ? null : c.id))
+                      }
+                    >
+                      Attachments
+                    </Button>
+                    {canWrite && (
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        type="button"
+                        disabled={removeCampaign.isPending}
+                        onClick={() => {
+                          if (confirm(`Delete campaign ${c.name}?`)) {
+                            removeCampaign.mutate(c.id)
+                          }
+                        }}
+                      >
+                        Delete
+                      </Button>
+                    )}
+                  </div>
                 </div>
+                {canWrite && editingCampaignId === c.id && (
+                  <form
+                    className="mt-3 space-y-2 rounded border border-steel-200 p-3"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      const fd = new FormData(e.currentTarget)
+                      patchCampaign.mutate({
+                        id: c.id,
+                        patch: {
+                          name: String(fd.get('name') ?? c.name),
+                          message: String(fd.get('message') ?? c.message),
+                          audience: String(fd.get('audience') ?? c.audience),
+                          offerCode: String(fd.get('offerCode') ?? c.offerCode),
+                        },
+                      })
+                    }}
+                  >
+                    <Input name="name" label="Name" defaultValue={c.name} />
+                    <Input name="audience" label="Audience" defaultValue={c.audience} />
+                    <Input name="offerCode" label="Offer code" defaultValue={c.offerCode} />
+                    <Textarea name="message" label="Message" rows={2} defaultValue={c.message} />
+                    <Button type="submit" size="sm" disabled={patchCampaign.isPending}>
+                      Save campaign
+                    </Button>
+                  </form>
+                )}
                 {mediaCampaignId === c.id && (
                   <div className="mt-3">
                     <MediaAttachments

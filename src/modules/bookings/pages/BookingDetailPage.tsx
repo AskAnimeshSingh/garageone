@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Pencil } from 'lucide-react'
-import { convertBookingToRo, getBooking } from '@/shared/api/workshopApi'
+import { convertBookingToRo, deleteBooking, getBooking } from '@/shared/api/workshopApi'
 import { getApiErrorMessage } from '@/shared/api/http'
 import { useCustomerVehicleMaps } from '@/shared/hooks/useCustomerVehicleMaps'
 import { usePermissions } from '@/shared/hooks/usePermissions'
@@ -36,6 +36,15 @@ export function BookingDetailPage() {
     queryKey: ['booking', id],
     queryFn: () => getBooking(id),
     enabled: Boolean(id),
+  })
+
+  const remove = useMutation({
+    mutationFn: () => deleteBooking(id),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['bookings'] })
+      navigate('/bookings')
+    },
+    onError: (e) => setMessage(getApiErrorMessage(e)),
   })
 
   const convert = useMutation({
@@ -185,6 +194,15 @@ export function BookingDetailPage() {
             }}
           >
             Convert → RO
+          </Button>
+          <Button
+            variant="danger"
+            disabled={remove.isPending}
+            onClick={() => {
+              if (confirm('Cancel this booking?')) remove.mutate()
+            }}
+          >
+            Cancel booking
           </Button>
         </div>
       )}

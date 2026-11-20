@@ -1,4 +1,5 @@
 import {
+  IsArray,
   IsBoolean,
   IsEmail,
   IsEnum,
@@ -28,7 +29,13 @@ export class CreateUserDto {
   @IsString()
   roleId?: string;
 
-  /** Target branch for the new user (required when Super Admin creates a branch admin). */
+  /** Multiple roles; first becomes primary User.role / roleId. */
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  roleIds?: string[];
+
+  /** Target workshop for the new user (required when Super Admin creates a workshop admin). */
   @IsOptional()
   @IsString()
   branchId?: string;

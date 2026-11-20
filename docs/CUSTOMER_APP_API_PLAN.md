@@ -47,7 +47,7 @@ Deliver a **Customer App** (Android + iOS, React Native) so end customers can:
                                                             │
                                              ┌──────────────▼───────────────┐
                                              │ Same DB as Admin / Tech apps │
-                                             │ Tenant → Branch isolation    │
+                                             │ Tenant → Workshop isolation  │
                                              └──────────────────────────────┘
 ```
 
@@ -330,7 +330,7 @@ Errors: standard Nest HTTP exceptions; include `code` for app i18n (`OTP_EXPIRED
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
 | GET | `/public/tenants/:slug/branding` | Public | App name, colors, logos (reuse System branding) |
-| GET | `/public/branches/:branchId` | Public | Branch name, address, phone, map coords |
+| GET | `/public/branches/:branchId` | Public | Workshop name, address, phone, map coords |
 | GET | `/public/branches/:branchId/booking-context` | Public (+ QR) | Validate QR, return bookable services |
 | GET | `/public/actions/:token` | Public | Magic-link payload (estimate/inspection summary) |
 | POST | `/public/actions/:token/decide` | Public | Approve/deny/sign via link |
@@ -499,7 +499,7 @@ Reminders are primarily **created by Admin/RO closure**; app displays + receives
 |--------|------|------|---------|
 | GET | `/feedback/pending` | Customer | Open NPS requests after delivery |
 | POST | `/feedback/nps` | Customer | `{ repairOrderId, score 0-10, answers[4], comment }` |
-| GET | `/feedback/google-review-link` | Customer | Branch Google review URL if score ≥ threshold |
+| GET | `/feedback/google-review-link` | Customer | Workshop Google review URL if score ≥ threshold |
 
 Store in existing `NpsSurvey` (+ optional `NpsAnswer` table for 4 questions).
 
@@ -538,7 +538,7 @@ Recommendation: **`CustomerNotification`** mirror of staff inbox.
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
-| GET | `/branches` | Customer | Branches I have history with |
+| GET | `/branches` | Customer | Workshops I have history with |
 | GET | `/support/contact` | Customer | Phone, WhatsApp, email from SystemConfig |
 
 ---

@@ -4,7 +4,7 @@ import { ProtectedRoute } from '@/modules/auth/components/ProtectedRoute'
 import { PermissionRoute } from '@/modules/auth/components/PermissionRoute'
 import { LoginPage } from '@/modules/auth/pages/LoginPage'
 import { AppLayout } from '@/layouts/AppLayout'
-import { DashboardPage } from '@/modules/dashboard/pages/DashboardPage'
+import { ModuleDashboardPage } from '@/modules/dashboard/pages/ModuleDashboardPage'
 import { CustomersPage } from '@/modules/customers/pages/CustomersPage'
 import { CustomerFormPage } from '@/modules/customers/pages/CustomerFormPage'
 import { CustomerDetailPage } from '@/modules/customers/pages/CustomerDetailPage'
@@ -44,6 +44,9 @@ import { NotificationsPage } from '@/modules/notifications/pages/NotificationsPa
 import { TechniciansPage } from '@/modules/technicians/pages/TechniciansPage'
 import { TechnicianDetailPage } from '@/modules/technicians/pages/TechnicianDetailPage'
 import { TechnicianFormPage } from '@/modules/technicians/pages/TechnicianFormPage'
+import { PortalLayout } from '@/layouts/PortalLayout'
+import { TechnicianPortalPage } from '@/modules/portal/pages/TechnicianPortalPage'
+import { QcPortalPage } from '@/modules/portal/pages/QcPortalPage'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -61,11 +64,48 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route element={<ProtectedRoute />}>
+            <Route element={<PortalLayout />}>
+              <Route path="portal/technician" element={<TechnicianPortalPage />} />
+              <Route path="portal/qc" element={<QcPortalPage />} />
+            </Route>
             <Route element={<AppLayout />}>
               <Route element={<PermissionRoute anyOf={['dashboard:view']} />}>
-                <Route index element={<DashboardPage />} />
+                <Route index element={<ModuleDashboardPage moduleId="overview" />} />
                 <Route path="reports" element={<ReportsPage />} />
                 <Route path="notifications" element={<NotificationsPage />} />
+              </Route>
+
+              <Route element={<PermissionRoute anyOf={['repair_orders:read']} />}>
+                <Route path="m/operations" element={<ModuleDashboardPage moduleId="operations" />} />
+                <Route
+                  path="m/operations/reports"
+                  element={<ReportsPage moduleId="operations" />}
+                />
+              </Route>
+              <Route element={<PermissionRoute anyOf={['parts:read']} />}>
+                <Route path="m/parts" element={<ModuleDashboardPage moduleId="parts" />} />
+                <Route path="m/parts/reports" element={<ReportsPage moduleId="parts" />} />
+              </Route>
+              <Route element={<PermissionRoute anyOf={['accounting:read']} />}>
+                <Route
+                  path="m/accounting"
+                  element={<ModuleDashboardPage moduleId="accounting" />}
+                />
+                <Route
+                  path="m/accounting/reports"
+                  element={<ReportsPage moduleId="accounting" />}
+                />
+              </Route>
+              <Route element={<PermissionRoute anyOf={['hr:read']} />}>
+                <Route path="m/hr" element={<ModuleDashboardPage moduleId="hr" />} />
+                <Route path="m/hr/reports" element={<ReportsPage moduleId="hr" />} />
+              </Route>
+              <Route element={<PermissionRoute anyOf={['crm:read']} />}>
+                <Route path="m/crm" element={<ModuleDashboardPage moduleId="crm" />} />
+                <Route path="m/crm/reports" element={<ReportsPage moduleId="crm" />} />
+              </Route>
+              <Route element={<PermissionRoute anyOf={['users:read']} />}>
+                <Route path="m/system" element={<ModuleDashboardPage moduleId="system" />} />
               </Route>
 
               <Route element={<PermissionRoute anyOf={['customers:read']} />}>

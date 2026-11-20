@@ -236,6 +236,10 @@ export async function updatePart(id: string, patch: Partial<SparePart>) {
   return unwrap(http.patch<SparePart>(`/parts/${id}`, patch))
 }
 
+export async function deletePart(id: string) {
+  return unwrap(http.delete<SparePart>(`/parts/${id}`))
+}
+
 export async function listSuppliers() {
   return unwrap(http.get<Supplier[]>('/suppliers'))
 }
@@ -255,6 +259,10 @@ export async function updateSupplier(
   return unwrap(http.patch<Supplier>(`/suppliers/${id}`, patch))
 }
 
+export async function deleteSupplier(id: string) {
+  return unwrap(http.delete<Supplier>(`/suppliers/${id}`))
+}
+
 export async function listPurchaseOrders() {
   return unwrap(http.get<PurchaseOrder[]>('/purchase-orders'))
 }
@@ -272,6 +280,10 @@ export async function createPurchaseOrder(input: {
 
 export async function receivePurchaseOrder(id: string) {
   return unwrap(http.post<PurchaseOrder>(`/purchase-orders/${id}/receive`))
+}
+
+export async function deletePurchaseOrder(id: string) {
+  return unwrap(http.delete<PurchaseOrder>(`/purchase-orders/${id}`))
 }
 
 export async function getAccountingSummary() {
@@ -338,6 +350,10 @@ export async function updateEmployee(
   return unwrap(http.patch<Employee>(`/employees/${id}`, patch))
 }
 
+export async function deleteEmployee(id: string) {
+  return unwrap(http.delete<Employee>(`/employees/${id}`))
+}
+
 export async function listAttendance() {
   return unwrap(http.get<import('@/shared/types/admin').AttendanceRecord[]>('/attendance'))
 }
@@ -399,6 +415,10 @@ export async function updateLead(id: string, patch: Partial<Lead>) {
   return unwrap(http.patch<Lead>(`/leads/${id}`, patch))
 }
 
+export async function deleteLead(id: string) {
+  return unwrap(http.delete<Lead>(`/leads/${id}`))
+}
+
 export async function listCampaigns() {
   return unwrap(http.get<Campaign[]>('/campaigns'))
 }
@@ -414,6 +434,26 @@ export async function createCampaign(input: {
   offerCode?: string
 }) {
   return unwrap(http.post<Campaign>('/campaigns', input))
+}
+
+export async function updateCampaign(
+  id: string,
+  patch: Partial<{
+    name: string
+    channel: string
+    message: string
+    audience: string
+    sentCount: number
+    scheduledAt: string
+    segmentFilter: string
+    offerCode: string
+  }>,
+) {
+  return unwrap(http.patch<Campaign>(`/campaigns/${id}`, patch))
+}
+
+export async function deleteCampaign(id: string) {
+  return unwrap(http.delete<{ deleted: boolean }>(`/campaigns/${id}`))
 }
 
 export async function setup2fa() {
@@ -437,6 +477,9 @@ export type StaffUser = {
   role: import('@/shared/types').UserRole
   roleId: string | null
   roleName: string | null
+  roleIds?: string[]
+  roleNames?: string[]
+  assignedRoleKeys?: string[]
   branchId: string
   branchName: string
   tenantId: string
@@ -471,6 +514,7 @@ export async function createStaffUser(input: {
   name: string
   role?: string
   roleId?: string
+  roleIds?: string[]
   branchId?: string
   isActive?: boolean
 }) {
@@ -484,6 +528,7 @@ export async function updateStaffUser(
     email?: string
     role?: string
     roleId?: string
+    roleIds?: string[]
     branchId?: string
     isActive?: boolean
     password?: string
@@ -518,6 +563,10 @@ export async function updateRole(
   },
 ) {
   return unwrap(http.patch<RoleDefinition>(`/roles/${id}`, patch))
+}
+
+export async function duplicateRole(id: string) {
+  return unwrap(http.post<RoleDefinition>(`/roles/${id}/duplicate`))
 }
 
 export async function deleteRole(id: string) {

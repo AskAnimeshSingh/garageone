@@ -25,6 +25,7 @@ export class UsersService {
     branch: true,
     tenant: true,
     roleDefinition: true,
+    roleAssignments: { include: { role: true } },
   } as const;
 
   async list(actor: RequestUser) {
@@ -35,7 +36,7 @@ export class UsersService {
         : {
             tenantId: actor.tenantId,
             branchId: actor.branchId,
-            // Branch admins / staff must never see System Super Admin accounts
+            // Workshop admins / staff must never see System Super Admin accounts
             role: { not: UserRole.SUPER_ADMIN },
           };
     const rows = await this.prisma.user.findMany({
@@ -48,6 +49,7 @@ export class UsersService {
       isActive: u.isActive,
       isProtected: isProtectedUserEmail(u.email),
       createdAt: u.createdAt.toISOString(),
+      roleNames: (u.roleAssignments ?? []).map((a) => a.role.name),
     }));
   }
 
@@ -59,7 +61,10 @@ export class UsersService {
     const exists = await this.prisma.user.findUnique({ where: { email } });
     if (exists) throw new ConflictException('Email already registered');
 
-    const { role, roleId } = await this.resolveRoleAssignment(actor, dto.role, dto.roleId);
+    const roleIdsInput = this.normalizeRoleIds(dto.roleIds, dto.roleId);
+    const { role, roleId } = roleIdsInput.length
+      ? await this.resolvePrimaryFromRoleIds(actor, roleIdsInput)
+      : await this.resolveRoleAssignment(actor, dto.role, dto.roleId);
     const branchId = await this.resolveBranchId(actor, dto.branchId);
     const passwordHash = await bcrypt.hash(dto.password, 10);
     const row = await this.prisma.user.create({
@@ -75,10 +80,19 @@ export class UsersService {
       },
       include: this.userInclude,
     });
+    const syncIds = roleIdsInput.length ? roleIdsInput : roleId ? [roleId] : [];
+    if (syncIds.length) {
+      await this.syncUserRoleAssignments(row.id, syncIds);
+    }
+    const fresh = await this.prisma.user.findUniqueOrThrow({
+      where: { id: row.id },
+      include: this.userInclude,
+    });
     return {
-      ...mapAuthUser(row),
-      isActive: row.isActive,
+      ...mapAuthUser(fresh),
+      isActive: fresh.isActive,
       isProtected: false,
+      roleNames: (fresh.roleAssignments ?? []).map((a) => a.role.name),
     };
   }
 
@@ -107,20 +121,20 @@ export class UsersService {
       throw new ForbiddenException('Cannot modify this account');
     }
 
-    // Branch admin cannot edit Super Admin or change another Branch Admin's role
+    // Workshop admin cannot edit Super Admin or change another Workshop Admin's role
     if (actor.role === UserRole.GARAGE_OWNER) {
       if (target.role === UserRole.SUPER_ADMIN) {
         throw new ForbiddenException('Cannot modify System Super Admin');
       }
       if (target.role === UserRole.GARAGE_OWNER && target.id !== actor.id) {
-        throw new ForbiddenException('Cannot modify another Branch Admin');
+        throw new ForbiddenException('Cannot modify another Workshop Admin');
       }
     }
 
     let nextBranchId: string | undefined;
     if (dto.branchId) {
       if (actor.role !== UserRole.SUPER_ADMIN) {
-        throw new ForbiddenException('Only System Super Admin can move users between branches');
+        throw new ForbiddenException('Only System Super Admin can move users between workshops');
       }
       nextBranchId = await this.resolveBranchId(actor, dto.branchId);
     }
@@ -142,7 +156,14 @@ export class UsersService {
       : undefined;
 
     let roleUpdate: { role?: UserRole; roleId?: string | null } = {};
-    if (dto.role !== undefined || dto.roleId !== undefined) {
+    const roleIdsInput =
+      dto.roleIds !== undefined
+        ? this.normalizeRoleIds(dto.roleIds)
+        : this.normalizeRoleIds(undefined, dto.roleId);
+    if (dto.roleIds !== undefined) {
+      const resolved = await this.resolvePrimaryFromRoleIds(actor, roleIdsInput);
+      roleUpdate = { role: resolved.role, roleId: resolved.roleId };
+    } else if (dto.role !== undefined || dto.roleId !== undefined) {
       const resolved = await this.resolveRoleAssignment(
         actor,
         dto.role ?? target.role,
@@ -163,10 +184,20 @@ export class UsersService {
       },
       include: this.userInclude,
     });
+    if (dto.roleIds !== undefined) {
+      await this.syncUserRoleAssignments(row.id, roleIdsInput);
+    } else if (dto.roleId !== undefined && row.roleId) {
+      await this.syncUserRoleAssignments(row.id, [row.roleId]);
+    }
+    const fresh = await this.prisma.user.findUniqueOrThrow({
+      where: { id: row.id },
+      include: this.userInclude,
+    });
     return {
-      ...mapAuthUser(row),
-      isActive: row.isActive,
-      isProtected: isProtectedUserEmail(row.email),
+      ...mapAuthUser(fresh),
+      isActive: fresh.isActive,
+      isProtected: isProtectedUserEmail(fresh.email),
+      roleNames: (fresh.roleAssignments ?? []).map((a) => a.role.name),
     };
   }
 
@@ -187,16 +218,72 @@ export class UsersService {
     if (target.role === UserRole.SUPER_ADMIN) {
       throw new ForbiddenException('Cannot delete System Super Admin');
     }
-    // Branch admin may delete branch staff only (not other branch admins / owners)
+    // Workshop admin may delete workshop staff only (not other workshop admins / owners)
     if (actor.role === UserRole.GARAGE_OWNER) {
       if (target.role === UserRole.GARAGE_OWNER) {
-        throw new ForbiddenException('Cannot delete another Branch Admin');
+        throw new ForbiddenException('Cannot delete another Workshop Admin');
       }
     } else if (actor.role !== UserRole.SUPER_ADMIN) {
-      throw new ForbiddenException('Only Branch Admin or Super Admin can delete users');
+      throw new ForbiddenException('Only Workshop Admin or Super Admin can delete users');
     }
     await this.prisma.user.delete({ where: { id } });
     return { deleted: true };
+  }
+
+  private normalizeRoleIds(roleIds?: string[], roleId?: string | null) {
+    const ids = (roleIds ?? []).map((id) => id.trim()).filter(Boolean);
+    if (ids.length) return [...new Set(ids)];
+    if (roleId?.trim()) return [roleId.trim()];
+    return [];
+  }
+
+  private async syncUserRoleAssignments(userId: string, roleIds: string[]) {
+    const unique = [...new Set(roleIds)];
+    await this.prisma.userRoleAssignment.deleteMany({
+      where: { userId, roleId: { notIn: unique } },
+    });
+    for (const roleId of unique) {
+      await this.prisma.userRoleAssignment.upsert({
+        where: { userId_roleId: { userId, roleId } },
+        create: { userId, roleId },
+        update: {},
+      });
+    }
+  }
+
+  private async resolvePrimaryFromRoleIds(
+    actor: RequestUser,
+    roleIds: string[],
+  ): Promise<{ role: UserRole; roleId: string }> {
+    if (!roleIds.length) {
+      throw new ForbiddenException('At least one role is required');
+    }
+    await this.roles.ensureSystemRoles(actor.tenantId);
+    const rows = await this.prisma.role.findMany({
+      where: {
+        id: { in: roleIds },
+        tenantId: actor.tenantId,
+        isActive: true,
+      },
+    });
+    if (rows.length !== roleIds.length) {
+      throw new ForbiddenException('Role not found');
+    }
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const ordered = roleIds.map((id) => byId.get(id)!);
+    for (const row of ordered) {
+      const enumRole =
+        row.isSystem && row.key
+          ? (row.key as UserRole)
+          : UserRole.CUSTOM;
+      this.assertCanAssignRole(actor, enumRole);
+    }
+    const primary = ordered[0];
+    const primaryEnum =
+      primary.isSystem && primary.key
+        ? (primary.key as UserRole)
+        : UserRole.CUSTOM;
+    return { role: primaryEnum, roleId: primary.id };
   }
 
   /**
@@ -225,11 +312,11 @@ export class UsersService {
       // Custom role
       if (actor.role === UserRole.SUPER_ADMIN) {
         throw new ForbiddenException(
-          'System Super Admin can only assign Branch Admin roles',
+          'System Super Admin can only assign Workshop Admin roles',
         );
       }
       if (actor.role !== UserRole.GARAGE_OWNER) {
-        throw new ForbiddenException('Only Branch Admin can assign custom roles');
+        throw new ForbiddenException('Only Workshop Admin can assign custom roles');
       }
       return { role: UserRole.CUSTOM, roleId: roleRow.id };
     }
@@ -251,14 +338,14 @@ export class UsersService {
   private assertCanAssignRole(actor: RequestUser, role: UserRole) {
     if (role === UserRole.CUSTOM) {
       if (actor.role !== UserRole.GARAGE_OWNER) {
-        throw new ForbiddenException('Only Branch Admin can assign custom roles');
+        throw new ForbiddenException('Only Workshop Admin can assign custom roles');
       }
       return;
     }
     if (actor.role === UserRole.SUPER_ADMIN) {
       if (role !== UserRole.GARAGE_OWNER) {
         throw new ForbiddenException(
-          'System Super Admin can only create Branch Admins (Workshop Admin)',
+          'System Super Admin can only create Workshop Admins',
         );
       }
       return;
@@ -275,12 +362,12 @@ export class UsersService {
   private async resolveBranchId(actor: RequestUser, requested?: string) {
     if (actor.role === UserRole.SUPER_ADMIN) {
       if (!requested?.trim()) {
-        throw new ForbiddenException('Select a branch for the Branch Admin');
+        throw new ForbiddenException('Select a workshop for the Workshop Admin');
       }
       const branch = await this.prisma.branch.findFirst({
         where: { id: requested.trim(), tenantId: actor.tenantId },
       });
-      if (!branch) throw new ForbiddenException('Branch not found in your organization');
+      if (!branch) throw new ForbiddenException('Workshop not found in your organization');
       return branch.id;
     }
     return actor.branchId;

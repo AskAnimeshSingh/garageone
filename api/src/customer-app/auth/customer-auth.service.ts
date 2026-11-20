@@ -78,7 +78,7 @@ export class CustomerAuthService {
         where: { code: dto.branchCode.trim(), isActive: true },
         include: { tenant: true },
       });
-      if (!branch) throw new NotFoundException('Branch code not found');
+      if (!branch) throw new NotFoundException('Workshop code not found');
       return {
         tenantId: branch.tenantId,
         branchId: branch.id,
@@ -92,7 +92,7 @@ export class CustomerAuthService {
         where: { id: dto.branchId.trim(), isActive: true },
         include: { tenant: true },
       });
-      if (!branch) throw new NotFoundException('Branch not found');
+      if (!branch) throw new NotFoundException('Workshop not found');
       return {
         tenantId: branch.tenantId,
         branchId: branch.id,
@@ -107,7 +107,7 @@ export class CustomerAuthService {
         include: { branches: { where: { isActive: true }, take: 1 } },
       });
       if (!tenant?.branches[0]) {
-        throw new NotFoundException('Tenant or active branch not found');
+        throw new NotFoundException('Tenant or active workshop not found');
       }
       const branch = tenant.branches[0];
       return {
@@ -124,7 +124,7 @@ export class CustomerAuthService {
       include: { tenant: true },
       orderBy: { name: 'asc' },
     });
-    if (!branch) throw new NotFoundException('No active branch configured');
+    if (!branch) throw new NotFoundException('No active workshop configured');
     return {
       tenantId: branch.tenantId,
       branchId: branch.id,

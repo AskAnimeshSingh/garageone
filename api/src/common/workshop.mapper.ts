@@ -152,12 +152,16 @@ export function mapRepairOrder(ro: RoRow) {
   };
 }
 
-export function mapBooking(b: BookingRow) {
+export function mapBooking(
+  b: BookingRow & { branch?: { id: string; name: string } | null },
+) {
   return {
     id: b.id,
     bookingNumber: b.bookingNumber,
     customerId: b.customerId,
     vehicleId: b.vehicleId,
+    branchId: b.branchId,
+    branchName: b.branch?.name,
     date: dateOnly(b.date),
     time: b.time,
     advisorId: b.advisorId,

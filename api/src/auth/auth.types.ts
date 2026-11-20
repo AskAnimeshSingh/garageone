@@ -1,5 +1,13 @@
 import type { UserRole } from '@prisma/client';
 import type { Permission } from '../common/rbac/permissions';
+import type { WorkshopScope } from '../common/workshop-scope';
+
+export interface AuthWorkshop {
+  id: string;
+  name: string;
+  code: string;
+  city: string;
+}
 
 export interface AuthUserResponse {
   id: string;
@@ -14,6 +22,13 @@ export interface AuthUserResponse {
   tenantName: string;
   twoFactorEnabled: boolean;
   permissions: Permission[];
+  /** All assigned role ids (includes primary). */
+  roleIds: string[];
+  /** System role keys from assignments (e.g. TECHNICIAN). */
+  assignedRoleKeys: string[];
+  /** Owner / Super Admin can monitor all workshops in the tenant. */
+  canSwitchWorkshops: boolean;
+  workshops: AuthWorkshop[];
 }
 
 export interface RequestUser {
@@ -25,6 +40,8 @@ export interface RequestUser {
   branchId: string;
   tenantId: string;
   permissions: Permission[];
+  /** Set per-request by WorkshopScopeInterceptor from X-Workshop-Id. */
+  workshopScope?: WorkshopScope;
 }
 
 export interface JwtPayload {

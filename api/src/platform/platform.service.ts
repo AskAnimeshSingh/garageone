@@ -110,7 +110,7 @@ export class PlatformService {
     });
     const branch = await this.prisma.branch.create({
       data: {
-        name: 'Main Branch',
+        name: 'Main Workshop',
         tenantId: tenant.id,
         code: 'MAIN',
         city: '',
@@ -207,7 +207,7 @@ export class PlatformService {
       where: { id, tenantId },
     });
     if (!existing) {
-      throw new NotFoundException('Branch not found');
+      throw new NotFoundException('Workshop not found');
     }
     return this.prisma.branch.update({
       where: { id },

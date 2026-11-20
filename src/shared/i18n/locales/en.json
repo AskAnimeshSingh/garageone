@@ -1,5 +1,15 @@
 {
   "nav": {
+    "moduleOverview": "Overview",
+    "moduleOperations": "Operations",
+    "moduleParts": "Spare Parts & Purchase",
+    "moduleAccounting": "Accounting",
+    "moduleHr": "Human Resource",
+    "moduleCrm": "CRM & Marketing",
+    "moduleSystem": "System",
+    "sectionIntake": "Booking & intake",
+    "sectionDiagnose": "Inspect & estimate",
+    "sectionExecute": "Service & delivery",
     "groupOverview": "Overview",
     "groupIntake": "1 · Booking & intake",
     "groupDiagnose": "2 · Check-in · Inspect · Estimate",
@@ -23,13 +33,38 @@
     "hr": "HR",
     "technicians": "Mechanics",
     "crm": "CRM",
-    "adminConsole": "Branches",
+    "adminConsole": "Workshops",
     "systemSettings": "System settings",
-    "users": "Branch admins & staff",
+    "users": "Workshop admins & staff",
     "roles": "Roles & permissions",
     "reports": "Reports",
+    "settings": "Settings",
     "audit": "Audit log",
-    "security": "Security"
+    "security": "Security",
+    "allBookings": "All bookings",
+    "newBooking": "Create booking",
+    "allCustomers": "All customers",
+    "newCustomer": "Create customer",
+    "allVehicles": "All vehicles",
+    "newVehicle": "Create vehicle",
+    "allRepairOrders": "All repair orders",
+    "newRepairOrder": "Create repair order",
+    "allInspections": "All inspections",
+    "newInspection": "Create inspection",
+    "allEstimations": "All estimations",
+    "newEstimation": "Create estimation",
+    "allTechnicians": "All mechanics",
+    "newTechnician": "Add mechanic",
+    "allParts": "All parts",
+    "newPart": "Add part",
+    "allPurchaseOrders": "All purchase orders",
+    "allSuppliers": "All suppliers",
+    "allInvoices": "All invoices",
+    "allEmployees": "All employees",
+    "newEmployee": "Add employee",
+    "crmConsole": "CRM console",
+    "collapseSidebar": "Collapse menu",
+    "expandSidebar": "Expand menu"
   },
   "common": {
     "signOut": "Sign out",
@@ -47,6 +82,6 @@
     "bookingsToday": "Bookings today"
   },
   "header": {
-    "searchPlaceholder": "Search RO, plate, chassis, customer, mobile…"
+    "searchPlaceholder": "Search modules, pages, customers, vehicles, ROs, parts, invoices…"
   }
 }

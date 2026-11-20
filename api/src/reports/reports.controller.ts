@@ -12,6 +12,10 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../common/decorators/permissions.decorator';
 import type { RequestUser } from '../auth/auth.types';
 import {
+  readBranchFilter,
+  writeBranchId,
+} from '../common/workshop-scope';
+import {
   ReportExportQueryDto,
   ReportQueryDto,
 } from './report-filters.dto';
@@ -31,7 +35,7 @@ export class ReportsController {
 
   @Get('operations')
   operations(@CurrentUser() user: RequestUser) {
-    return this.reports.operations(user.branchId);
+    return this.reports.operations(readBranchFilter(user));
   }
 
   @Get(':type/export')
@@ -44,7 +48,7 @@ export class ReportsController {
     const reportType = this.assertKnownType(type);
     const { format, ...filters } = query;
     const file = await this.reports.export(
-      user.branchId,
+      readBranchFilter(user),
       reportType,
       format,
       filters,
@@ -64,7 +68,7 @@ export class ReportsController {
     @Query() query: ReportQueryDto,
   ) {
     return this.reports.build(
-      user.branchId,
+      readBranchFilter(user),
       this.assertKnownType(type),
       query,
     );

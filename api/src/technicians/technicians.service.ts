@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { BranchIdFilter } from '../common/workshop-scope';
 import { TechnicianStatus } from '@prisma/client';
 import { enumFromApi } from '../common/enum.util';
 import { mapTechnician } from '../common/workshop.mapper';
@@ -14,7 +15,7 @@ import { UpdateTechnicianDto } from './dto/update-technician.dto';
 export class TechniciansService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(branchId: string, includeInactive = false) {
+  async list(branchId: BranchIdFilter, includeInactive = false) {
     const rows = await this.prisma.technician.findMany({
       where: {
         branchId,
@@ -25,7 +26,7 @@ export class TechniciansService {
     return rows.map(mapTechnician);
   }
 
-  async get(branchId: string, id: string) {
+  async get(branchId: BranchIdFilter, id: string) {
     const row = await this.prisma.technician.findFirst({
       where: { id, branchId },
     });
@@ -90,7 +91,7 @@ export class TechniciansService {
     return mapTechnician(row);
   }
 
-  async update(branchId: string, id: string, dto: UpdateTechnicianDto) {
+  async update(branchId: BranchIdFilter, id: string, dto: UpdateTechnicianDto) {
     const existing = await this.prisma.technician.findFirst({
       where: { id, branchId },
     });
@@ -190,7 +191,7 @@ export class TechniciansService {
     return mapTechnician(row);
   }
 
-  async remove(branchId: string, id: string) {
+  async remove(branchId: BranchIdFilter, id: string) {
     const existing = await this.prisma.technician.findFirst({
       where: { id, branchId },
     });

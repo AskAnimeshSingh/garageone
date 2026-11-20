@@ -62,7 +62,7 @@ export class SystemService implements OnModuleInit {
       return {
         appName: 'GarageOne',
         tagline: 'Smarter Garage Management',
-        primaryColor: '#f59e0b',
+        primaryColor: '#3075D4',
         logoSidebarUrl: null as string | null,
         logoLoginUrl: null as string | null,
         faviconUrl: null as string | null,
@@ -383,7 +383,7 @@ export class SystemService implements OnModuleInit {
       supportPhone: cfg.supportPhone,
       companyAddress: cfg.companyAddress,
       currency: cfg.currency || 'SAR',
-      primaryColor: cfg.primaryColor || '#f59e0b',
+      primaryColor: cfg.primaryColor || '#3075D4',
     };
   }
 

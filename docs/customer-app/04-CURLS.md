@@ -9,7 +9,7 @@ export BASE=http://localhost:3000
 # export BASE=https://garageone.xcrino.cloud/api
 ```
 
-Optional: use a branch code if you know it (seed uses `RYD-01`).
+Optional: use a workshop code if you know it (seed uses `RYD-01`).
 
 ---
 

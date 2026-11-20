@@ -98,7 +98,7 @@ type TabId = (typeof TABS)[number]['id']
 
 /** System Super Admin only creates branches — hide SaaS/config create surfaces. */
 const OWNER_TABS: Array<{ id: TabId; label: string }> = [
-  { id: 'saas', label: 'Branches' },
+  { id: 'saas', label: 'Workshops' },
 ]
 
 function SimpleTable({
@@ -255,10 +255,10 @@ export function PlatformConsolePage() {
   return (
     <div>
       <PageHeader
-        title={isSuperAdmin ? 'Branches' : 'Admin console'}
+        title={isSuperAdmin ? 'Workshops' : 'Admin console'}
         subtitle={
           isSuperAdmin
-            ? 'Create and manage workshop locations. Assign Branch Admins from Staff users. All other data is view-only.'
+            ? 'Create and manage workshop locations. Assign Workshop Admins from Staff users. All other data is view-only.'
             : 'Full platform administration: SaaS, security, catalogs, finance, CRM, integrations, sync, and ops.'
         }
         actions={
@@ -326,7 +326,7 @@ export function PlatformConsolePage() {
           {!isSuperAdmin && (
           <Card title="Tenants">
             <SimpleTable
-              columns={['Name', 'Status', 'Plan', 'Branches', 'Users']}
+              columns={['Name', 'Status', 'Plan', 'Workshops', 'Users']}
               rows={(tenants.data as Array<Record<string, unknown>> | undefined)?.map((t) => [
                 String(t.name),
                 String(t.status),
@@ -371,7 +371,7 @@ export function PlatformConsolePage() {
           </Card>
           )}
 
-          <Card title="Branches">
+          <Card title="Workshops">
             <div className="space-y-3">
               {(
                 (branches.data as Array<{
@@ -404,14 +404,14 @@ export function PlatformConsolePage() {
                         })
                         invalidate('platform', 'branches')
                         setEditingBranchId(null)
-                        setMsg('Branch updated')
+                        setMsg('Workshop updated')
                       })
                     }}
                   >
                     <p className="sm:col-span-2 text-sm font-medium text-steel-800">
-                      Edit branch
+                      Edit workshop
                     </p>
-                    <Input name="name" label="Branch name" defaultValue={b.name} required />
+                    <Input name="name" label="Workshop name" defaultValue={b.name} required />
                     <Input name="code" label="Code" defaultValue={b.code || ''} />
                     <Input name="city" label="City" defaultValue={b.city || ''} />
                     <Input name="phone" label="Phone" defaultValue={b.phone || ''} />
@@ -484,7 +484,7 @@ export function PlatformConsolePage() {
                 ),
               )}
               {!(Array.isArray(branches.data) && branches.data.length > 0) && (
-                <p className="text-sm text-steel-500">No branches yet.</p>
+                <p className="text-sm text-steel-500">No workshops yet.</p>
               )}
             </div>
 
@@ -504,21 +504,21 @@ export function PlatformConsolePage() {
                   })
                   invalidate('platform', 'branches')
                   e.currentTarget.reset()
-                  setMsg('Branch created')
+                  setMsg('Workshop created')
                 })
               }}
             >
               <p className="sm:col-span-2 text-sm font-medium text-steel-800">
-                Add branch
+                Add workshop
               </p>
-              <Input name="name" label="Branch name" required />
+              <Input name="name" label="Workshop name" required />
               <Input name="code" label="Code" />
               <Input name="city" label="City" />
               <Input name="phone" label="Phone" />
               <Input name="address" label="Address" className="sm:col-span-2" />
               <Input name="bayCount" label="Bay count" type="number" defaultValue={4} />
               <div className="flex items-end">
-                <Button type="submit">Add branch</Button>
+                <Button type="submit">Add workshop</Button>
               </div>
             </form>
           </Card>

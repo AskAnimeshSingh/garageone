@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Pencil } from 'lucide-react'
-import { getEmployee } from '@/shared/api/adminApi'
+import { deleteEmployee, getEmployee } from '@/shared/api/adminApi'
 import { getApiErrorMessage } from '@/shared/api/http'
 import { usePermissions } from '@/shared/hooks/usePermissions'
 import { PageHeader } from '@/shared/components/ui/PageHeader'
@@ -25,6 +25,14 @@ export function EmployeeDetailPage() {
   const navigate = useNavigate()
   const { can } = usePermissions()
   const canWrite = can('hr:write')
+  const qc = useQueryClient()
+  const remove = useMutation({
+    mutationFn: () => deleteEmployee(id),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['employees'] })
+      navigate('/hr')
+    },
+  })
 
   const { data: e, isLoading, error } = useQuery({
     queryKey: ['employee', id],
@@ -107,6 +115,20 @@ export function EmployeeDetailPage() {
           />
         </Card>
       </div>
+
+      {canWrite && e.isActive && (
+        <div className="mt-6">
+          <Button
+            variant="danger"
+            disabled={remove.isPending}
+            onClick={() => {
+              if (confirm(`Deactivate employee ${e.name}?`)) remove.mutate()
+            }}
+          >
+            Deactivate employee
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

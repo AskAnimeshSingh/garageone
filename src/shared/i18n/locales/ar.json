@@ -1,5 +1,15 @@
 {
   "nav": {
+    "moduleOverview": "نظرة عامة",
+    "moduleOperations": "العمليات",
+    "moduleParts": "قطع الغيار والمشتريات",
+    "moduleAccounting": "المحاسبة",
+    "moduleHr": "الموارد البشرية",
+    "moduleCrm": "إدارة العملاء والتسويق",
+    "moduleSystem": "النظام",
+    "sectionIntake": "الحجز والاستقبال",
+    "sectionDiagnose": "الفحص والتقدير",
+    "sectionExecute": "الخدمة والتسليم",
     "groupOverview": "نظرة عامة",
     "groupIntake": "١ · الحجز والاستقبال",
     "groupDiagnose": "٢ · تسجيل · فحص · تقدير",
@@ -23,13 +33,38 @@
     "hr": "الموارد البشرية",
     "technicians": "الفنيون",
     "crm": "إدارة العملاء",
-    "adminConsole": "الفروع",
+    "adminConsole": "الورش",
     "systemSettings": "إعدادات النظام",
-    "users": "مدراء الفروع والموظفون",
+    "users": "مدراء الورش والموظفون",
     "roles": "الأدوار والصلاحيات",
     "reports": "التقارير",
+    "settings": "الإعدادات",
     "audit": "سجل التدقيق",
-    "security": "الأمان"
+    "security": "الأمان",
+    "allBookings": "كل الحجوزات",
+    "newBooking": "إنشاء حجز",
+    "allCustomers": "كل العملاء",
+    "newCustomer": "إنشاء عميل",
+    "allVehicles": "كل المركبات",
+    "newVehicle": "إنشاء مركبة",
+    "allRepairOrders": "كل أوامر الإصلاح",
+    "newRepairOrder": "إنشاء أمر إصلاح",
+    "allInspections": "كل الفحوصات",
+    "newInspection": "إنشاء فحص",
+    "allEstimations": "كل التقديرات",
+    "newEstimation": "إنشاء تقدير",
+    "allTechnicians": "كل الفنيين",
+    "newTechnician": "إضافة فني",
+    "allParts": "كل القطع",
+    "newPart": "إضافة قطعة",
+    "allPurchaseOrders": "كل أوامر الشراء",
+    "allSuppliers": "كل الموردين",
+    "allInvoices": "كل الفواتير",
+    "allEmployees": "كل الموظفين",
+    "newEmployee": "إضافة موظف",
+    "crmConsole": "لوحة إدارة العملاء",
+    "collapseSidebar": "طي القائمة",
+    "expandSidebar": "توسيع القائمة"
   },
   "common": {
     "signOut": "تسجيل الخروج",
@@ -47,6 +82,6 @@
     "bookingsToday": "حجوزات اليوم"
   },
   "header": {
-    "searchPlaceholder": "بحث RO، لوحة، هيكل، عميل، جوال…"
+    "searchPlaceholder": "بحث في الوحدات، الصفحات، العملاء، المركبات، أوامر الإصلاح…"
   }
 }

@@ -1,7 +1,12 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Pencil } from 'lucide-react'
-import { getCustomerById, getVehicleById, listRepairOrders } from '@/shared/api/workshopApi'
+import {
+  deleteVehicle,
+  getCustomerById,
+  getVehicleById,
+  listRepairOrders,
+} from '@/shared/api/workshopApi'
 import { getApiErrorMessage } from '@/shared/api/http'
 import { PageHeader } from '@/shared/components/ui/PageHeader'
 import { Card } from '@/shared/components/ui/Card'
@@ -17,6 +22,14 @@ export function VehicleDetailPage() {
   const navigate = useNavigate()
   const { can } = usePermissions()
   const canWrite = can('vehicles:write')
+  const qc = useQueryClient()
+  const remove = useMutation({
+    mutationFn: () => deleteVehicle(id),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['vehicles'] })
+      navigate('/vehicles')
+    },
+  })
 
   const {
     data: vehicle,
@@ -152,6 +165,20 @@ export function VehicleDetailPage() {
           )}
         </Card>
       </div>
+
+      {canWrite && (
+        <div className="mt-6">
+          <Button
+            variant="danger"
+            disabled={remove.isPending}
+            onClick={() => {
+              if (confirm(`Delete vehicle ${vehicle.plateNumber}?`)) remove.mutate()
+            }}
+          >
+            Delete vehicle
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

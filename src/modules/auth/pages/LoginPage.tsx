@@ -121,7 +121,7 @@ export function LoginPage() {
               ) : (
                 <span
                   className="flex h-20 w-20 items-center justify-center rounded-xl text-white sm:h-24 sm:w-24"
-                  style={{ backgroundColor: branding.primaryColor || '#f59e0b' }}
+                  style={{ backgroundColor: branding.primaryColor || '#3075D4' }}
                 >
                   <Wrench className="h-10 w-10 sm:h-12 sm:w-12" />
                 </span>
@@ -129,7 +129,7 @@ export function LoginPage() {
               <div className="min-w-0">
                 <p
                   className="font-mono text-sm tracking-[0.2em] uppercase sm:text-base"
-                  style={{ color: branding.primaryColor || '#b45309' }}
+                  style={{ color: branding.primaryColor || '#3075D4' }}
                 >
                   {appName}
                 </p>

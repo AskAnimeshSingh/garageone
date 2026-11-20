@@ -1,5 +1,7 @@
 import axios, { type AxiosError } from 'axios'
 import { useAuthStore } from '@/shared/stores/authStore'
+import { useWorkshopStore } from '@/shared/stores/workshopStore'
+import { userCanSwitchWorkshops } from '@/shared/utils/workshopAccess'
 
 export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000'
 
@@ -12,6 +14,11 @@ http.interceptors.request.use((config) => {
   const token = useAuthStore.getState().token
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
+  }
+  const user = useAuthStore.getState().user
+  if (userCanSwitchWorkshops(user)) {
+    const workshopId = useWorkshopStore.getState().selectedWorkshopId
+    config.headers['X-Workshop-Id'] = workshopId || 'all'
   }
   return config
 })

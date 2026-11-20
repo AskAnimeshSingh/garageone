@@ -7,15 +7,17 @@ import { PageHeader } from '@/shared/components/ui/PageHeader'
 import { Button } from '@/shared/components/ui/Button'
 import { Badge } from '@/shared/components/ui/Badge'
 import { usePermissions } from '@/shared/hooks/usePermissions'
+import { useWorkshopScope } from '@/shared/hooks/useWorkshopScope'
 import { formatCurrency } from '@/shared/utils/format'
 
 export function TechniciansPage() {
   const navigate = useNavigate()
+  const workshopScope = useWorkshopScope()
   const { can } = usePermissions()
   const canWrite = can('technicians:write')
 
   const { data: technicians = [], isLoading, error } = useQuery({
-    queryKey: ['technicians'],
+    queryKey: ['technicians', workshopScope],
     queryFn: () => listTechnicians(true),
   })
 

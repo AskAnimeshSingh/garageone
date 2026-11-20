@@ -3,9 +3,15 @@ export type UserRole =
   | 'garage_owner'
   | 'service_advisor'
   | 'controller'
+  | 'receptionist'
+  | 'crm_executive'
   | 'parts_manager'
+  | 'parts_advisor'
+  | 'parts_counter'
   | 'accountant'
   | 'hr_admin'
+  | 'technician'
+  | 'qc_tester'
   | 'custom'
 
 export type CustomerType = 'individual' | 'corporate' | 'fleet'
@@ -33,6 +39,13 @@ export type InspectionLevel = 'required_replace' | 'replace_next_time' | 'good_c
 
 export type BookingStatus = 'scheduled' | 'confirmed' | 'converted' | 'cancelled' | 'no_show'
 
+export interface AuthWorkshop {
+  id: string
+  name: string
+  code: string
+  city: string
+}
+
 export interface AuthUser {
   id: string
   email: string
@@ -47,6 +60,11 @@ export interface AuthUser {
   twoFactorEnabled?: boolean
   /** Returned by API login/me; falls back to role matrix on client if missing */
   permissions?: import('@/shared/rbac/permissions').Permission[]
+  roleIds?: string[]
+  assignedRoleKeys?: string[]
+  /** Garage Owner / Super Admin: monitor all workshops or one */
+  canSwitchWorkshops?: boolean
+  workshops?: AuthWorkshop[]
 }
 
 export interface Customer {
@@ -101,6 +119,8 @@ export interface Booking {
   bookingNumber: string
   customerId: string
   vehicleId: string
+  branchId?: string
+  branchName?: string
   date: string
   time: string
   advisorId: string
@@ -275,12 +295,18 @@ export const PAYMENT_TYPE_LABELS: Record<PaymentType, string> = {
 }
 
 export const ROLE_LABELS: Record<UserRole, string> = {
-  super_admin: 'System Super Admin',
-  garage_owner: 'Branch Admin (Workshop Admin)',
+  super_admin: 'Owner',
+  garage_owner: 'Workshop in-charge',
   service_advisor: 'Service Advisor',
-  controller: 'Controller / Foreman',
-  parts_manager: 'Parts Manager',
-  accountant: 'Accountant',
-  hr_admin: 'HR Admin',
+  controller: 'Workshop Controller',
+  receptionist: 'Receptionist',
+  crm_executive: 'CRM & Marketing executive',
+  parts_manager: 'Parts & Purchasing In-Charge',
+  parts_advisor: 'Workshop Parts advisor',
+  parts_counter: 'Parts Counter Sales Advisor',
+  accountant: 'Accountant / Cashier',
+  hr_admin: 'HR',
+  technician: 'Technician',
+  qc_tester: 'QC Tester',
   custom: 'Custom role',
 }

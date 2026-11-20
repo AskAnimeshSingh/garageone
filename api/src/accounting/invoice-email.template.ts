@@ -47,7 +47,7 @@ function esc(s: string) {
 
 export function buildInvoiceEmail(p: InvoiceEmailPayload) {
   const balance = Math.max(0, p.totalAmount - p.paidAmount);
-  const accent = p.primaryColor || '#f59e0b';
+  const accent = p.primaryColor || '#3075D4';
   const lineRows = p.lines.length
     ? p.lines
         .map(
@@ -176,7 +176,7 @@ export function buildInvoiceEmail(p: InvoiceEmailPayload) {
               <tr><td style="padding:4px 0;font-size:13px;color:#6b7c88;">Tax (${p.taxRate}%)</td><td style="padding:4px 0;font-size:13px;text-align:right;">${money(p.currency, p.taxAmount)}</td></tr>
               <tr><td style="padding:10px 0 4px;font-size:15px;font-weight:700;border-top:1px solid #e5edf2;">Total</td><td style="padding:10px 0 4px;font-size:15px;font-weight:700;text-align:right;border-top:1px solid #e5edf2;">${money(p.currency, p.totalAmount)}</td></tr>
               <tr><td style="padding:4px 0;font-size:13px;color:#6b7c88;">Paid</td><td style="padding:4px 0;font-size:13px;text-align:right;">${money(p.currency, p.paidAmount)}</td></tr>
-              <tr><td style="padding:4px 0;font-size:14px;font-weight:700;color:${accent === '#f59e0b' ? '#b45309' : accent};">Balance due</td><td style="padding:4px 0;font-size:14px;font-weight:700;text-align:right;color:${accent === '#f59e0b' ? '#b45309' : accent};">${money(p.currency, balance)}</td></tr>
+              <tr><td style="padding:4px 0;font-size:14px;font-weight:700;color:${accent};">Balance due</td><td style="padding:4px 0;font-size:14px;font-weight:700;text-align:right;color:${accent};">${money(p.currency, balance)}</td></tr>
             </table>
           </td>
         </tr>

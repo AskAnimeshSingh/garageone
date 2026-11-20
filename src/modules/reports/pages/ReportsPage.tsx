@@ -16,6 +16,7 @@ import { Input } from '@/shared/components/ui/Input'
 import { Select } from '@/shared/components/ui/Select'
 import { SERVICE_TYPE_OPTIONS, STOCK_LOCATION_OPTIONS } from '@/shared/data/formOptions'
 import { formatCurrency } from '@/shared/utils/format'
+import { useWorkshopScope } from '@/shared/hooks/useWorkshopScope'
 
 const MODULE_LABELS: Record<string, string> = {
   operations: 'Operations',
@@ -120,7 +121,7 @@ function formatCell(value: string | number | boolean | null | undefined) {
   return String(value)
 }
 
-export function ReportsPage() {
+export function ReportsPage({ moduleId }: { moduleId?: string }) {
   const { t } = useTranslation()
   const [selectedType, setSelectedType] = useState('wip_aging')
   const [draftFilters, setDraftFilters] = useState<ReportFilters>({
@@ -138,33 +139,42 @@ export function ReportsPage() {
     queryFn: getReportCatalog,
   })
 
+  const catalog = useMemo(() => {
+    const all = catalogQuery.data ?? []
+    if (!moduleId) return all
+    return all.filter((r) => r.module === moduleId)
+  }, [catalogQuery.data, moduleId])
+
   const selected = useMemo(
-    () => catalogQuery.data?.find((r) => r.type === selectedType),
-    [catalogQuery.data, selectedType],
+    () => catalog.find((r) => r.type === selectedType) ?? catalog[0],
+    [catalog, selectedType],
   )
 
+  const activeType = selected?.type ?? selectedType
+
+  const workshopScope = useWorkshopScope()
   const reportQuery = useQuery({
-    queryKey: ['reports', 'run', selectedType, appliedFilters],
-    queryFn: () => runReport(selectedType, appliedFilters),
-    enabled: Boolean(selectedType),
+    queryKey: ['reports', 'run', activeType, appliedFilters, workshopScope],
+    queryFn: () => runReport(activeType, appliedFilters),
+    enabled: Boolean(activeType),
   })
 
   const exportMutation = useMutation({
     mutationFn: (format: 'pdf' | 'xlsx') =>
-      downloadReport(selectedType, format, appliedFilters),
+      downloadReport(activeType, format, appliedFilters),
     onMutate: () => setExportError(null),
     onError: (err) => setExportError(getApiErrorMessage(err, 'Export failed')),
   })
 
   const grouped = useMemo(() => {
-    const map = new Map<string, typeof catalogQuery.data>()
-    for (const item of catalogQuery.data ?? []) {
+    const map = new Map<string, typeof catalog>()
+    for (const item of catalog) {
       const list = map.get(item.module) ?? []
       list.push(item)
       map.set(item.module, list)
     }
     return [...map.entries()]
-  }, [catalogQuery.data])
+  }, [catalog])
 
   function updateFilter(key: ReportFilterKey, value: string) {
     setDraftFilters((prev) => ({ ...prev, [key]: value }))
@@ -200,8 +210,16 @@ export function ReportsPage() {
   return (
     <div>
       <PageHeader
-        title={t('nav.reports')}
-        subtitle="Filter any module report and export to PDF or Excel."
+        title={
+          moduleId && MODULE_LABELS[moduleId]
+            ? `${MODULE_LABELS[moduleId]} reports`
+            : t('nav.reports')
+        }
+        subtitle={
+          moduleId
+            ? `Reports for ${MODULE_LABELS[moduleId] ?? moduleId}. Export respects your permissions.`
+            : 'Filter any module report and export to PDF or Excel.'
+        }
         actions={
           <>
             <Button

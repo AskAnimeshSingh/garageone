@@ -2,7 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
-import { resolvePermissions } from '../common/rbac/permissions';
+import { resolvePermissionsUnion } from '../common/rbac/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import type { JwtPayload, RequestUser } from './auth.types';
 
@@ -22,9 +22,16 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(payload: JwtPayload): Promise<RequestUser> {
     const user = await this.prisma.user.findFirst({
       where: { id: payload.sub, isActive: true },
-      include: { roleDefinition: true },
+      include: {
+        roleDefinition: true,
+        roleAssignments: { include: { role: true } },
+      },
     });
     if (!user) throw new UnauthorizedException();
+    const extra = user.roleAssignments.map((a) => ({
+      key: a.role.key,
+      permissions: a.role.permissions,
+    }));
     return {
       id: user.id,
       email: user.email,
@@ -33,7 +40,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       roleId: user.roleId,
       branchId: user.branchId,
       tenantId: user.tenantId,
-      permissions: resolvePermissions(user.role, user.roleDefinition?.permissions),
+      permissions: resolvePermissionsUnion(
+        user.role,
+        user.roleDefinition?.permissions,
+        extra,
+      ),
     };
   }
 }

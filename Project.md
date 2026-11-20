@@ -190,7 +190,7 @@ Service Advisor performance (WIP, Sales vs Target, Upselling, Rejected estimates
 Technician Productivity, Efficiency, Back Jobs
 Customer History (spending, profits, repeat issues, NPS)
 Controller / Foreman reports (WIP, Job Aging, Utilization, Idle rate)
-Manager reports (Total Sales, Labor/Parts Revenue, Gross Profit, Margins, Unpaid Invoices, Branch performance)
+Manager reports (Total Sales, Labor/Parts Revenue, Gross Profit, Margins, Unpaid Invoices, Workshop performance)
 B. Purchase & Parts Inventory ModuleAdmin Features:
 Create Spare Part (Name, Description, Part Number, Purchase Price, Profit % or Amount, Selling Price, Supplier, Min Reorder Qty, Quantity)
 Issue Parts to Repair Order (two scenarios: direct issue or from inventory with availability check + auto stock deduction + Requisition Slip)

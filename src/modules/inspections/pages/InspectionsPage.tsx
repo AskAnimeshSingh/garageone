@@ -1,20 +1,27 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
-import { Eye, Pencil, Plus } from 'lucide-react'
-import { listInspections } from '@/shared/api/workshopApi'
+import { Eye, Pencil, Plus, Trash2 } from 'lucide-react'
+import { deleteInspection, listInspections } from '@/shared/api/workshopApi'
 import { useCustomerVehicleMaps } from '@/shared/hooks/useCustomerVehicleMaps'
 import { PageHeader } from '@/shared/components/ui/PageHeader'
 import { Button } from '@/shared/components/ui/Button'
 import { Badge } from '@/shared/components/ui/Badge'
 import { usePermissions } from '@/shared/hooks/usePermissions'
+import { useWorkshopScope } from '@/shared/hooks/useWorkshopScope'
 import { formatDate, fullName } from '@/shared/utils/format'
 
 export function InspectionsPage() {
   const navigate = useNavigate()
+  const workshopScope = useWorkshopScope()
   const { can } = usePermissions()
   const canWrite = can('inspections:write')
+  const qc = useQueryClient()
+  const remove = useMutation({
+    mutationFn: deleteInspection,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['inspections'] }),
+  })
   const { data: rows = [], isLoading } = useQuery({
-    queryKey: ['inspections'],
+    queryKey: ['inspections', workshopScope],
     queryFn: listInspections,
   })
   const { getCustomer, getVehicle } = useCustomerVehicleMaps()
@@ -25,12 +32,14 @@ export function InspectionsPage() {
         title="Inspection reports"
         subtitle="3 levels: Required Replace / Replace Next Time / Good Condition — with photos, videos, complaints, e-signature."
         actions={
-          <Link to="/inspections/new">
-            <Button>
-              <Plus className="h-4 w-4" />
-              New inspection
-            </Button>
-          </Link>
+          canWrite ? (
+            <Link to="/inspections/new">
+              <Button>
+                <Plus className="h-4 w-4" />
+                New inspection
+              </Button>
+            </Link>
+          ) : undefined
         }
       />
 
@@ -72,6 +81,18 @@ export function InspectionsPage() {
                         Edit
                       </Button>
                     </Link>
+                  )}
+                  {canWrite && (
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      disabled={remove.isPending}
+                      onClick={() => {
+                        if (confirm('Delete this inspection report?')) remove.mutate(ins.id)
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
                   )}
                 </div>
               </div>

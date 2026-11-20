@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { BranchIdFilter } from '../common/workshop-scope';
 import { BookingStatus, JobCardStatus, PaymentType } from '@prisma/client';
 import { enumFromApi } from '../common/enum.util';
 import { mapBooking, mapRepairOrder } from '../common/workshop.mapper';
@@ -16,23 +17,41 @@ import type { RequestUser } from '../auth/auth.types';
 export class BookingsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(branchId: string) {
+  async list(branchId: BranchIdFilter) {
     const rows = await this.prisma.booking.findMany({
-      where: { branchId },
+      where: { branchId, status: { not: BookingStatus.CANCELLED } },
+      include: { branch: { select: { id: true, name: true } } },
       orderBy: { createdAt: 'desc' },
     });
     return rows.map(mapBooking);
   }
 
-  async get(branchId: string, id: string) {
+  async get(branchId: BranchIdFilter, id: string) {
     const row = await this.prisma.booking.findFirst({
-      where: { id, branchId },
+      where: { id, branchId, status: { not: BookingStatus.CANCELLED } },
+      include: { branch: { select: { id: true, name: true } } },
     });
     if (!row) throw new NotFoundException('Booking not found');
     return mapBooking(row);
   }
 
-  async update(branchId: string, id: string, dto: UpdateBookingDto) {
+  async remove(branchId: BranchIdFilter, id: string) {
+    const existing = await this.prisma.booking.findFirst({
+      where: { id, branchId, status: { not: BookingStatus.CANCELLED } },
+    });
+    if (!existing) throw new NotFoundException('Booking not found');
+    if (existing.status === BookingStatus.CONVERTED) {
+      throw new BadRequestException('Converted bookings cannot be deleted');
+    }
+    const row = await this.prisma.booking.update({
+      where: { id },
+      data: { status: BookingStatus.CANCELLED },
+      include: { branch: { select: { id: true, name: true } } },
+    });
+    return mapBooking(row);
+  }
+
+  async update(branchId: BranchIdFilter, id: string, dto: UpdateBookingDto) {
     const existing = await this.prisma.booking.findFirst({
       where: { id, branchId },
     });
@@ -73,7 +92,7 @@ export class BookingsService {
     return mapBooking(row);
   }
 
-  private async nextBookingNumber(branchId: string) {
+  private async nextBookingNumber(branchId: BranchIdFilter) {
     const year = new Date().getFullYear();
     const latest = await this.prisma.booking.findFirst({
       where: { branchId, bookingNumber: { startsWith: `BK-${year}-` } },
@@ -87,7 +106,7 @@ export class BookingsService {
     return `BK-${year}-${String(next).padStart(4, '0')}`;
   }
 
-  private async nextRoNumber(branchId: string) {
+  private async nextRoNumber(branchId: BranchIdFilter) {
     const year = new Date().getFullYear();
     const latest = await this.prisma.repairOrder.findFirst({
       where: { branchId, roNumber: { startsWith: `RO-${year}-` } },
@@ -130,7 +149,7 @@ export class BookingsService {
   }
 
   async convert(
-    branchId: string,
+    branchId: BranchIdFilter,
     bookingId: string,
     dto: ConvertBookingDto,
     creator: RequestUser,
@@ -143,16 +162,18 @@ export class BookingsService {
       throw new BadRequestException('Booking already converted');
     }
 
+    const writeBranch = booking.branchId;
+
     const openWip = await this.prisma.repairOrder.findMany({
       where: {
-        branchId,
+        branchId: writeBranch,
         vehicleId: booking.vehicleId,
         status: { not: JobCardStatus.DELIVERED },
       },
       include: { laborLines: true, partLines: true },
     });
 
-    const roNumber = await this.nextRoNumber(branchId);
+    const roNumber = await this.nextRoNumber(writeBranch);
 
     const creatorUser = await this.prisma.user.findUniqueOrThrow({
       where: { id: creator.id },
@@ -161,7 +182,7 @@ export class BookingsService {
     const result = await this.prisma.$transaction(async (tx) => {
       const ro = await tx.repairOrder.create({
         data: {
-          branchId,
+          branchId: writeBranch,
           roNumber,
           customerId: booking.customerId,
           vehicleId: booking.vehicleId,

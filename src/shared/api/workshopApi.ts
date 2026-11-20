@@ -24,6 +24,10 @@ export async function loginRequest(
   )
 }
 
+export async function fetchCurrentUser() {
+  return unwrap(http.get<AuthUser>('/auth/me'))
+}
+
 export async function listCustomers(query = '') {
   return unwrap(http.get<Customer[]>('/customers', { params: query ? { q: query } : {} }))
 }
@@ -38,6 +42,10 @@ export async function createCustomer(input: Omit<Customer, 'id' | 'customerNumbe
 
 export async function updateCustomer(id: string, patch: Partial<Customer>) {
   return unwrap(http.patch<Customer>(`/customers/${id}`, patch))
+}
+
+export async function deleteCustomer(id: string) {
+  return unwrap(http.delete<Customer>(`/customers/${id}`))
 }
 
 export async function listVehicles(customerId?: string) {
@@ -58,6 +66,10 @@ export async function createVehicle(input: Omit<Vehicle, 'id'>) {
 
 export async function updateVehicle(id: string, patch: Partial<Vehicle>) {
   return unwrap(http.patch<Vehicle>(`/vehicles/${id}`, patch))
+}
+
+export async function deleteVehicle(id: string) {
+  return unwrap(http.delete<Vehicle>(`/vehicles/${id}`))
 }
 
 export async function listBookings() {
@@ -81,6 +93,10 @@ export async function updateBooking(
   >,
 ) {
   return unwrap(http.patch<Booking>(`/bookings/${id}`, input))
+}
+
+export async function deleteBooking(id: string) {
+  return unwrap(http.delete<Booking>(`/bookings/${id}`))
 }
 
 export async function convertBookingToRo(
@@ -171,6 +187,10 @@ export async function createRepairOrder(
 
 export async function updateRepairOrder(id: string, patch: Partial<RepairOrder>) {
   return unwrap(http.patch<RepairOrder>(`/repair-orders/${id}`, patch))
+}
+
+export async function deleteRepairOrder(id: string) {
+  return unwrap(http.delete<RepairOrder>(`/repair-orders/${id}`))
 }
 
 export async function updateJobStatus(
@@ -272,6 +292,10 @@ export async function denyEstimation(id: string) {
   return unwrap(http.post<Estimation>(`/estimations/${id}/deny`))
 }
 
+export async function deleteEstimation(id: string) {
+  return unwrap(http.delete<Estimation>(`/estimations/${id}`))
+}
+
 export async function listInspections() {
   return unwrap(http.get<InspectionReport[]>('/inspections'))
 }
@@ -293,7 +317,24 @@ export async function updateInspection(
   return unwrap(http.patch<InspectionReport>(`/inspections/${id}`, input))
 }
 
-export async function getDashboardStats() {
+export async function deleteInspection(id: string) {
+  return unwrap(http.delete<InspectionReport>(`/inspections/${id}`))
+}
+
+export type WorkshopBranchKpi = {
+  branchId: string
+  branchName: string
+  code: string
+  city: string
+  activeCount: number
+  waitingCustomers: number
+  bookingsToday: number
+  avgComplete: number
+  openRos: number
+  technicians: number
+}
+
+export async function getDashboardStats(range?: { from?: string; to?: string }) {
   return unwrap(
     http.get<{
       byStatus: Record<JobCardStatus, number>
@@ -303,7 +344,14 @@ export async function getDashboardStats() {
       avgComplete: number
       technicians: import('@/shared/types').Technician[]
       recentRos: RepairOrder[]
-    }>('/dashboard/stats'),
+      scope?: { mode: 'single' | 'all'; branchId?: string; branchIds?: string[] }
+      byBranch?: WorkshopBranchKpi[]
+    }>('/dashboard/stats', {
+      params: {
+        ...(range?.from ? { from: range.from } : {}),
+        ...(range?.to ? { to: range.to } : {}),
+      },
+    }),
   )
 }
 

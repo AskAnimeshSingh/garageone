@@ -24,7 +24,12 @@ export class AuthService {
   async login(dto: LoginDto): Promise<{ accessToken: string; user: AuthUserResponse }> {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email.toLowerCase() },
-      include: { branch: true, tenant: true, roleDefinition: true },
+      include: {
+        branch: true,
+        tenant: true,
+        roleDefinition: true,
+        roleAssignments: { include: { role: true } },
+      },
     });
     if (!user || !user.isActive) {
       throw new UnauthorizedException('Invalid email or password');
@@ -51,7 +56,8 @@ export class AuthService {
       tenantId: user.tenantId,
     };
     const accessToken = await this.jwt.signAsync(payload);
-    return { accessToken, user: mapAuthUser(user) };
+    const workshops = await this.listWorkshops(user.tenantId);
+    return { accessToken, user: mapAuthUser(user, workshops) };
   }
 
   async setup2fa(userId: string) {
@@ -99,8 +105,22 @@ export class AuthService {
   async me(userId: string): Promise<AuthUserResponse> {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      include: { branch: true, tenant: true, roleDefinition: true },
+      include: {
+        branch: true,
+        tenant: true,
+        roleDefinition: true,
+        roleAssignments: { include: { role: true } },
+      },
     });
-    return mapAuthUser(user);
+    const workshops = await this.listWorkshops(user.tenantId);
+    return mapAuthUser(user, workshops);
+  }
+
+  private listWorkshops(tenantId: string) {
+    return this.prisma.branch.findMany({
+      where: { tenantId },
+      select: { id: true, name: true, code: true, city: true },
+      orderBy: { name: 'asc' },
+    });
   }
 }

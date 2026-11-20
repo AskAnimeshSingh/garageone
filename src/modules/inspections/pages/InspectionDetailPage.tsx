@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Pencil } from 'lucide-react'
-import { getInspection } from '@/shared/api/workshopApi'
+import { deleteInspection, getInspection } from '@/shared/api/workshopApi'
 import { getApiErrorMessage } from '@/shared/api/http'
 import { useCustomerVehicleMaps } from '@/shared/hooks/useCustomerVehicleMaps'
 import { usePermissions } from '@/shared/hooks/usePermissions'
@@ -26,6 +26,14 @@ export function InspectionDetailPage() {
   const navigate = useNavigate()
   const { can } = usePermissions()
   const canWrite = can('inspections:write')
+  const qc = useQueryClient()
+  const remove = useMutation({
+    mutationFn: () => deleteInspection(id),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['inspections'] })
+      navigate('/inspections')
+    },
+  })
   const { getCustomer, getVehicle } = useCustomerVehicleMaps()
 
   const { data: ins, isLoading, error } = useQuery({
@@ -134,6 +142,20 @@ export function InspectionDetailPage() {
           </ul>
         </Card>
       </div>
+
+      {canWrite && (
+        <div className="mt-6">
+          <Button
+            variant="danger"
+            disabled={remove.isPending}
+            onClick={() => {
+              if (confirm('Delete this inspection report?')) remove.mutate()
+            }}
+          >
+            Delete inspection
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

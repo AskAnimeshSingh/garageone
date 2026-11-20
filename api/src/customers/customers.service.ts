@@ -9,6 +9,7 @@ import {
   Prisma,
 } from '@prisma/client';
 import { enumFromApi } from '../common/enum.util';
+import type { BranchIdFilter } from '../common/workshop-scope';
 import { mapCustomer } from '../common/workshop.mapper';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCustomerDto } from './dto/create-customer.dto';
@@ -18,9 +19,12 @@ import { UpdateCustomerDto } from './dto/update-customer.dto';
 export class CustomersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(branchId: string, query = '') {
+  async list(branchId: BranchIdFilter, query = '') {
     const q = query.trim();
-    const where: Prisma.CustomerWhereInput = { branchId };
+    const where: Prisma.CustomerWhereInput = {
+      branchId,
+      status: { not: CustomerStatus.INACTIVE },
+    };
     if (q) {
       where.OR = [
         { customerNumber: { contains: q, mode: 'insensitive' } },
@@ -37,11 +41,23 @@ export class CustomersService {
     return rows.map(mapCustomer);
   }
 
-  async get(branchId: string, id: string) {
+  async get(branchId: BranchIdFilter, id: string) {
     const row = await this.prisma.customer.findFirst({
-      where: { id, branchId },
+      where: { id, branchId, status: { not: CustomerStatus.INACTIVE } },
     });
     if (!row) throw new NotFoundException('Customer not found');
+    return mapCustomer(row);
+  }
+
+  async remove(branchId: BranchIdFilter, id: string) {
+    const existing = await this.prisma.customer.findFirst({
+      where: { id, branchId, status: { not: CustomerStatus.INACTIVE } },
+    });
+    if (!existing) throw new NotFoundException('Customer not found');
+    const row = await this.prisma.customer.update({
+      where: { id },
+      data: { status: CustomerStatus.INACTIVE },
+    });
     return mapCustomer(row);
   }
 
@@ -89,11 +105,18 @@ export class CustomersService {
     return mapCustomer(row);
   }
 
-  async update(branchId: string, id: string, dto: UpdateCustomerDto) {
-    await this.get(branchId, id);
+  async update(branchId: BranchIdFilter, id: string, dto: UpdateCustomerDto) {
+    const existing = await this.prisma.customer.findFirst({
+      where: { id, branchId },
+    });
+    if (!existing) throw new NotFoundException('Customer not found');
     if (dto.mobile) {
       const dup = await this.prisma.customer.findFirst({
-        where: { branchId, mobile: dto.mobile, NOT: { id } },
+        where: {
+          branchId: existing.branchId,
+          mobile: dto.mobile,
+          NOT: { id },
+        },
       });
       if (dup) {
         throw new ConflictException(

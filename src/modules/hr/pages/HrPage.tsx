@@ -6,6 +6,7 @@ import {
   createAttendance,
   createEmployee,
   createLeaveRequest,
+  deleteEmployee,
   listAttendance,
   listEmployees,
   listLeaveRequests,
@@ -77,6 +78,12 @@ export function HrPage() {
       endDate: '',
       reason: '',
     },
+  })
+
+  const removeEmp = useMutation({
+    mutationFn: deleteEmployee,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['employees'] }),
+    onError: (e) => setError(getApiErrorMessage(e)),
   })
 
   const createEmp = useMutation({
@@ -227,6 +234,19 @@ export function HrPage() {
                           Edit
                         </Button>
                       </Link>
+                    )}
+                    {canWrite && (
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        type="button"
+                        disabled={removeEmp.isPending}
+                        onClick={() => {
+                          if (confirm(`Deactivate employee ${e.name}?`)) removeEmp.mutate(e.id)
+                        }}
+                      >
+                        Deactivate
+                      </Button>
                     )}
                     <Button
                       size="sm"

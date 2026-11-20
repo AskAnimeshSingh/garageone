@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { Copy, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   createRole,
   deleteRole,
+  duplicateRole,
   listRoles,
   updateRole,
   type RoleDefinition,
@@ -50,7 +51,7 @@ const PERMISSION_LABELS: Record<Permission, string> = {
   'users:read': 'Staff users — view',
   'users:write': 'Staff users — create/edit',
   'settings:security': 'Security settings',
-  'platform:admin': 'Branches & platform',
+  'platform:admin': 'Workshops & platform',
   'catalog:manage': 'Catalogs (platform)',
   'integrations:manage': 'Integrations (platform)',
   'notifications:manage': 'Notification admin',
@@ -152,10 +153,20 @@ export function RolesPage() {
       name?: string
       description?: string
       permissions?: string[]
+      isActive?: boolean
     }) => updateRole(id, body),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['roles'] })
       cancelForm()
+    },
+    onError: (e) => setError(getApiErrorMessage(e)),
+  })
+
+  const duplicateMut = useMutation({
+    mutationFn: duplicateRole,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['roles'] })
+      setError('')
     },
     onError: (e) => setError(getApiErrorMessage(e)),
   })
@@ -224,7 +235,7 @@ export function RolesPage() {
 
       {isSuperAdmin && (
         <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          Super Admin assigns Branch Admins only. Custom roles are created by each Branch Admin
+          Super Admin assigns Workshop Admins only. Custom roles are created by each Workshop Admin
           for their workshop staff.
         </p>
       )}
@@ -314,6 +325,7 @@ export function RolesPage() {
                         ) : (
                           <Badge tone="green">Custom</Badge>
                         )}
+                        {!role.isActive && <Badge tone="amber">Inactive</Badge>}
                       </div>
                       {role.description && (
                         <p className="text-xs text-steel-500">{role.description}</p>
@@ -333,6 +345,32 @@ export function RolesPage() {
                           >
                             <Pencil className="h-3.5 w-3.5" />
                             Edit
+                          </Button>
+                        )}
+                        {canWrite && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={duplicateMut.isPending}
+                            onClick={() => duplicateMut.mutate(role.id)}
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                            Duplicate
+                          </Button>
+                        )}
+                        {canWrite && !role.isSystem && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={updateMut.isPending}
+                            onClick={() =>
+                              updateMut.mutate({
+                                id: role.id,
+                                isActive: !role.isActive,
+                              })
+                            }
+                          >
+                            {role.isActive ? 'Deactivate' : 'Activate'}
                           </Button>
                         )}
                         {canWrite && !role.isSystem && (

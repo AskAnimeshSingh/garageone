@@ -17,6 +17,7 @@ import { InspectionsModule } from './inspections/inspections.module';
 import { PartsModule } from './parts/parts.module';
 import { PermissionsGuard } from './common/guards/permissions.guard';
 import { AuditInterceptor } from './common/interceptors/audit.interceptor';
+import { WorkshopScopeInterceptor } from './common/interceptors/workshop-scope.interceptor';
 import { AuditLogsModule } from './audit-logs/audit-logs.module';
 import { ReportsModule } from './reports/reports.module';
 import { PlatformModule } from './platform/platform.module';
@@ -64,6 +65,7 @@ import { VehiclesModule } from './vehicles/vehicles.module';
     AppService,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
+    { provide: APP_INTERCEPTOR, useClass: WorkshopScopeInterceptor },
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
   ],
 })

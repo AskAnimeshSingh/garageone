@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -10,6 +11,10 @@ import {
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../common/decorators/permissions.decorator';
 import type { RequestUser } from '../auth/auth.types';
+import {
+  readBranchFilter,
+  writeBranchId,
+} from '../common/workshop-scope';
 import { CreateRepairOrderDto } from './dto/create-repair-order.dto';
 import { UpdateJobStatusDto } from './dto/update-status.dto';
 import { UpdateRepairOrderDto } from './dto/update-repair-order.dto';
@@ -22,12 +27,12 @@ export class RepairOrdersController {
 
   @Get()
   list(@CurrentUser() user: RequestUser, @Query('q') q?: string) {
-    return this.repairOrders.list(user.branchId, q ?? '');
+    return this.repairOrders.list(readBranchFilter(user), q ?? '');
   }
 
   @Get(':id')
   get(@CurrentUser() user: RequestUser, @Param('id') id: string) {
-    return this.repairOrders.getDetail(user.branchId, id);
+    return this.repairOrders.getDetail(readBranchFilter(user), id);
   }
 
   @Post()
@@ -36,7 +41,7 @@ export class RepairOrdersController {
     @CurrentUser() user: RequestUser,
     @Body() dto: CreateRepairOrderDto,
   ) {
-    return this.repairOrders.create(user.branchId, dto, user);
+    return this.repairOrders.create(writeBranchId(user), dto, user);
   }
 
   @Patch(':id')
@@ -46,7 +51,7 @@ export class RepairOrdersController {
     @Param('id') id: string,
     @Body() dto: UpdateRepairOrderDto,
   ) {
-    return this.repairOrders.update(user.branchId, id, dto);
+    return this.repairOrders.update(readBranchFilter(user), id, dto);
   }
 
   @Patch(':id/status')
@@ -56,7 +61,7 @@ export class RepairOrdersController {
     @Param('id') id: string,
     @Body() dto: UpdateJobStatusDto,
   ) {
-    return this.repairOrders.updateStatus(user.branchId, user.tenantId, id, dto);
+    return this.repairOrders.updateStatus(readBranchFilter(user), user.tenantId, id, dto);
   }
 
   @Post(':id/gate-pass')
@@ -66,6 +71,12 @@ export class RepairOrdersController {
     @Param('id') id: string,
     @Body() body: { notes?: string },
   ) {
-    return this.repairOrders.issueGatePass(user.branchId, id, user, body?.notes);
+    return this.repairOrders.issueGatePass(readBranchFilter(user), id, user, body?.notes);
+  }
+
+  @Delete(':id')
+  @RequirePermissions('repair_orders:write')
+  remove(@CurrentUser() user: RequestUser, @Param('id') id: string) {
+    return this.repairOrders.remove(readBranchFilter(user), id);
   }
 }

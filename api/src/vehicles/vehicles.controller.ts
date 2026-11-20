@@ -1,7 +1,20 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../common/decorators/permissions.decorator';
 import type { RequestUser } from '../auth/auth.types';
+import {
+  readBranchFilter,
+  writeBranchId,
+} from '../common/workshop-scope';
 import { CreateVehicleDto } from './dto/create-vehicle.dto';
 import { UpdateVehicleDto } from './dto/update-vehicle.dto';
 import { VehiclesService } from './vehicles.service';
@@ -16,18 +29,18 @@ export class VehiclesController {
     @CurrentUser() user: RequestUser,
     @Query('customerId') customerId?: string,
   ) {
-    return this.vehicles.list(user.branchId, customerId);
+    return this.vehicles.list(readBranchFilter(user), customerId);
   }
 
   @Get(':id')
   get(@CurrentUser() user: RequestUser, @Param('id') id: string) {
-    return this.vehicles.get(user.branchId, id);
+    return this.vehicles.get(readBranchFilter(user), id);
   }
 
   @Post()
   @RequirePermissions('vehicles:write')
   create(@CurrentUser() user: RequestUser, @Body() dto: CreateVehicleDto) {
-    return this.vehicles.create(user.branchId, dto);
+    return this.vehicles.create(writeBranchId(user), dto);
   }
 
   @Patch(':id')
@@ -37,6 +50,12 @@ export class VehiclesController {
     @Param('id') id: string,
     @Body() dto: UpdateVehicleDto,
   ) {
-    return this.vehicles.update(user.branchId, id, dto);
+    return this.vehicles.update(readBranchFilter(user), id, dto);
+  }
+
+  @Delete(':id')
+  @RequirePermissions('vehicles:write')
+  remove(@CurrentUser() user: RequestUser, @Param('id') id: string) {
+    return this.vehicles.remove(readBranchFilter(user), id);
   }
 }

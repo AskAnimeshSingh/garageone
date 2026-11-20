@@ -37,6 +37,12 @@ export class RolesController {
     return this.roles.create(user, body);
   }
 
+  @Post(':id/duplicate')
+  @RequirePermissions('users:write')
+  duplicate(@CurrentUser() user: RequestUser, @Param('id') id: string) {
+    return this.roles.duplicate(user, id);
+  }
+
   @Patch(':id')
   @RequirePermissions('users:write')
   update(

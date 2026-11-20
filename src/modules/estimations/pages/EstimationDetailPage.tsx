@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Pencil } from 'lucide-react'
 import {
   approveEstimation,
+  deleteEstimation,
   denyEstimation,
   getEstimation,
 } from '@/shared/api/workshopApi'
@@ -61,6 +62,15 @@ export function EstimationDetailPage() {
       void qc.invalidateQueries({ queryKey: ['estimations'] })
       void qc.invalidateQueries({ queryKey: ['estimation', id] })
       setMessage('Estimation denied.')
+    },
+    onError: (e) => setMessage(getApiErrorMessage(e)),
+  })
+
+  const removeEst = useMutation({
+    mutationFn: () => deleteEstimation(id),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['estimations'] })
+      navigate('/estimations')
     },
     onError: (e) => setMessage(getApiErrorMessage(e)),
   })
@@ -205,6 +215,15 @@ export function EstimationDetailPage() {
             }}
           >
             Deny
+          </Button>
+          <Button
+            variant="danger"
+            disabled={removeEst.isPending}
+            onClick={() => {
+              if (confirm('Delete this estimation?')) removeEst.mutate()
+            }}
+          >
+            Delete
           </Button>
         </div>
       )}

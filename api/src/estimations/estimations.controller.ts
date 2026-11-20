@@ -1,7 +1,11 @@
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../common/decorators/permissions.decorator';
 import type { RequestUser } from '../auth/auth.types';
+import {
+  readBranchFilter,
+  writeBranchId,
+} from '../common/workshop-scope';
 import { CreateEstimationDto } from './dto/create-estimation.dto';
 import { UpdateEstimationDto } from './dto/update-estimation.dto';
 import { EstimationsService } from './estimations.service';
@@ -13,12 +17,12 @@ export class EstimationsController {
 
   @Get()
   list(@CurrentUser() user: RequestUser) {
-    return this.estimations.list(user.branchId);
+    return this.estimations.list(readBranchFilter(user));
   }
 
   @Get(':id')
   get(@CurrentUser() user: RequestUser, @Param('id') id: string) {
-    return this.estimations.get(user.branchId, id);
+    return this.estimations.get(readBranchFilter(user), id);
   }
 
   @Post()
@@ -27,7 +31,7 @@ export class EstimationsController {
     @CurrentUser() user: RequestUser,
     @Body() dto: CreateEstimationDto,
   ) {
-    return this.estimations.create(user.branchId, dto, user);
+    return this.estimations.create(writeBranchId(user), dto, user);
   }
 
   @Patch(':id')
@@ -37,18 +41,24 @@ export class EstimationsController {
     @Param('id') id: string,
     @Body() dto: UpdateEstimationDto,
   ) {
-    return this.estimations.update(user.branchId, id, dto);
+    return this.estimations.update(readBranchFilter(user), id, dto);
   }
 
   @Post(':id/approve')
   @RequirePermissions('estimations:write')
   approve(@CurrentUser() user: RequestUser, @Param('id') id: string) {
-    return this.estimations.approve(user.branchId, id, user);
+    return this.estimations.approve(readBranchFilter(user), id, user);
   }
 
   @Post(':id/deny')
   @RequirePermissions('estimations:write')
   deny(@CurrentUser() user: RequestUser, @Param('id') id: string) {
-    return this.estimations.deny(user.branchId, id);
+    return this.estimations.deny(readBranchFilter(user), id);
+  }
+
+  @Delete(':id')
+  @RequirePermissions('estimations:write')
+  remove(@CurrentUser() user: RequestUser, @Param('id') id: string) {
+    return this.estimations.remove(readBranchFilter(user), id);
   }
 }

@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Pencil } from 'lucide-react'
 import {
+  deleteCustomer,
   getCustomerById,
   listVehicles,
   listRepairOrders,
@@ -22,6 +23,14 @@ export function CustomerDetailPage() {
   const navigate = useNavigate()
   const { can } = usePermissions()
   const canWrite = can('customers:write')
+  const qc = useQueryClient()
+  const remove = useMutation({
+    mutationFn: () => deleteCustomer(id),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['customers'] })
+      navigate('/customers')
+    },
+  })
 
   const {
     data: customer,
@@ -229,6 +238,26 @@ export function CustomerDetailPage() {
           </table>
         )}
       </Card>
+
+      {canWrite && (
+        <div className="mt-6">
+          <Button
+            variant="danger"
+            disabled={remove.isPending}
+            onClick={() => {
+              if (
+                confirm(
+                  `Deactivate customer ${fullName(customer.firstName, customer.secondName)}? They will be hidden from lists.`,
+                )
+              ) {
+                remove.mutate()
+              }
+            }}
+          >
+            Deactivate customer
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

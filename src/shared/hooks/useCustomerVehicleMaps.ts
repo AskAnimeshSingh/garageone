@@ -1,14 +1,16 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { listCustomers, listVehicles } from '@/shared/api/workshopApi'
+import { useWorkshopScope } from '@/shared/hooks/useWorkshopScope'
 
 export function useCustomerVehicleMaps() {
+  const workshopScope = useWorkshopScope()
   const { data: customers = [] } = useQuery({
-    queryKey: ['customers', ''],
+    queryKey: ['customers', '', workshopScope],
     queryFn: () => listCustomers(''),
   })
   const { data: vehicles = [] } = useQuery({
-    queryKey: ['vehicles'],
+    queryKey: ['vehicles', workshopScope],
     queryFn: () => listVehicles(),
   })
 

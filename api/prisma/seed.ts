@@ -151,6 +151,16 @@ async function main() {
     },
   });
 
+  const branchJeddah = await prisma.branch.create({
+    data: {
+      name: 'Branch Workshop – Jeddah',
+      tenantId: tenant.id,
+      code: 'JED-01',
+      city: 'Jeddah',
+      bayCount: 4,
+    },
+  });
+
   await prisma.tenantSettings.create({
     data: {
       tenantId: tenant.id,
@@ -165,7 +175,7 @@ async function main() {
       tenantId: tenant.id,
       appName: 'GarageOne',
       tagline: 'Workshop Management',
-      primaryColor: '#f59e0b',
+      primaryColor: '#3075D4',
       supportEmail: 'support@garageone.local',
       mailMailer: 'smtp',
       mailHost: '',
@@ -184,13 +194,13 @@ async function main() {
   const roleDefs: Array<{ key: UserRole; name: string; description: string }> = [
     {
       key: UserRole.SUPER_ADMIN,
-      name: 'System Super Admin',
-      description: 'Multi-branch owner',
+      name: 'Owner',
+      description: 'Multi-workshop owner — Authorized Branch Selection',
     },
     {
       key: UserRole.GARAGE_OWNER,
-      name: 'Branch Admin',
-      description: 'Full workshop operations',
+      name: 'Workshop in-charge',
+      description: 'Branch admin — assigned workshop operations only',
     },
     {
       key: UserRole.SERVICE_ADVISOR,
@@ -199,23 +209,53 @@ async function main() {
     },
     {
       key: UserRole.CONTROLLER,
-      name: 'Controller / Foreman',
+      name: 'Workshop Controller',
       description: 'Workshop floor',
     },
     {
+      key: UserRole.RECEPTIONIST,
+      name: 'Receptionist',
+      description: 'Reception desk',
+    },
+    {
+      key: UserRole.CRM_EXECUTIVE,
+      name: 'CRM & Marketing executive',
+      description: 'CRM & marketing',
+    },
+    {
       key: UserRole.PARTS_MANAGER,
-      name: 'Parts Manager',
+      name: 'Parts & Purchasing In-Charge',
       description: 'Parts & POs',
     },
     {
+      key: UserRole.PARTS_ADVISOR,
+      name: 'Workshop Parts advisor',
+      description: 'Workshop parts support',
+    },
+    {
+      key: UserRole.PARTS_COUNTER,
+      name: 'Parts Counter Sales Advisor',
+      description: 'Parts counter sales',
+    },
+    {
       key: UserRole.ACCOUNTANT,
-      name: 'Accountant',
+      name: 'Accountant / Cashier',
       description: 'Invoicing',
     },
     {
       key: UserRole.HR_ADMIN,
-      name: 'HR Admin',
+      name: 'HR',
       description: 'HR',
+    },
+    {
+      key: UserRole.TECHNICIAN,
+      name: 'Technician',
+      description: 'Workshop technician portal',
+    },
+    {
+      key: UserRole.QC_TESTER,
+      name: 'QC Tester',
+      description: 'QC portal',
     },
   ];
   const roleByKey: Partial<Record<UserRole, string>> = {};
@@ -238,7 +278,7 @@ async function main() {
     data: {
       email: 'superadmin@gmail.com',
       passwordHash,
-      name: 'System Super Admin',
+      name: 'Owner Super Admin',
       role: UserRole.SUPER_ADMIN,
       roleId: roleByKey[UserRole.SUPER_ADMIN],
       tenantId: tenant.id,
@@ -246,11 +286,25 @@ async function main() {
     },
   });
 
-  const owner = await prisma.user.create({
+  // Tenant Owner (multi-workshop) — PRD role #1
+  await prisma.user.create({
     data: {
       email: 'owner@garageone.com',
       passwordHash,
       name: 'Ahmed Al-Rashid',
+      role: UserRole.SUPER_ADMIN,
+      roleId: roleByKey[UserRole.SUPER_ADMIN],
+      tenantId: tenant.id,
+      branchId: branch.id,
+    },
+  });
+
+  // Workshop in-charge / branch admin — PRD role #2 (assigned branch only)
+  const owner = await prisma.user.create({
+    data: {
+      email: 'admin@garageone.com',
+      passwordHash,
+      name: 'Workshop In-Charge',
       role: UserRole.GARAGE_OWNER,
       roleId: roleByKey[UserRole.GARAGE_OWNER],
       tenantId: tenant.id,
@@ -291,6 +345,80 @@ async function main() {
       roleId: roleByKey[UserRole.PARTS_MANAGER],
       tenantId: tenant.id,
       branchId: branch.id,
+    },
+  });
+
+  // Deploy docs alias — same Garage Owner (multi-workshop)
+  // Jeddah branch sample — so owners can compare workshop-wise KPIs
+  const jeddahCustomer = await prisma.customer.create({
+    data: {
+      branchId: branchJeddah.id,
+      customerNumber: 'CUS-2001',
+      firstName: 'Khalid',
+      secondName: 'Al-Harbi',
+      mobile: '0559876543',
+      whatsapp: '0559876543',
+      email: 'khalid.jeddah@example.com',
+      type: CustomerType.INDIVIDUAL,
+      status: CustomerStatus.ACTIVE,
+      notes: 'Jeddah branch regular',
+      tags: ['Jeddah'],
+    },
+  });
+
+  const jeddahVehicle = await prisma.vehicle.create({
+    data: {
+      branchId: branchJeddah.id,
+      customerId: jeddahCustomer.id,
+      plateNumber: 'JED 4521',
+      chassis: 'JTDKN3DU5A0123456',
+      manufacturer: 'Toyota',
+      model: 'Camry',
+      year: 2021,
+      registrationDate: new Date('2021-05-12'),
+      mileageKm: 54000,
+    },
+  });
+
+  await prisma.booking.create({
+    data: {
+      branchId: branchJeddah.id,
+      bookingNumber: 'BK-2026-J01',
+      customerId: jeddahCustomer.id,
+      vehicleId: jeddahVehicle.id,
+      date: new Date(),
+      time: '10:00',
+      advisorId: owner.id,
+      advisorName: owner.name,
+      status: BookingStatus.SCHEDULED,
+      notes: 'Oil service',
+    },
+  });
+
+  await prisma.repairOrder.create({
+    data: {
+      branchId: branchJeddah.id,
+      roNumber: 'RO-2026-J001',
+      customerId: jeddahCustomer.id,
+      vehicleId: jeddahVehicle.id,
+      paymentType: PaymentType.CASH,
+      customerWaiting: true,
+      status: JobCardStatus.ONGOING,
+      percentComplete: 45,
+      creatorId: owner.id,
+      creatorName: owner.name,
+      advisorId: owner.id,
+      advisorName: owner.name,
+      complaints: 'Noise from engine bay',
+    },
+  });
+
+  await prisma.technician.create({
+    data: {
+      branchId: branchJeddah.id,
+      name: 'Yasser Jeddah',
+      specialty: 'General / Oil',
+      status: TechnicianStatus.WORKING,
     },
   });
 
@@ -901,7 +1029,7 @@ async function main() {
     },
     {
       title: 'Low stock: Oil filter OF-204',
-      body: 'Quantity is at reorder level in main branch.',
+      body: 'Quantity is at reorder level in main workshop.',
       type: 'alert',
       link: '/parts',
     },
@@ -1027,10 +1155,18 @@ async function main() {
     },
   });
 
-  console.log('Seed complete. Tenant:', tenant.name, 'Branch:', branch.name);
+  console.log(
+    'Seed complete. Tenant:',
+    tenant.name,
+    'Workshops:',
+    branch.name,
+    '+',
+    branchJeddah.name,
+  );
   console.log('Login users (password: password):');
-  console.log('  superadmin@gmail.com (protected SUPER_ADMIN)');
-  console.log('  owner@garageone.com, advisor@garageone.com, controller@garageone.com, parts@garageone.com');
+  console.log('  superadmin@gmail.com / owner@garageone.com (Owner — multi-workshop)');
+  console.log('  admin@garageone.com (Workshop in-charge — assigned branch only)');
+  console.log('  advisor@garageone.com, controller@garageone.com, parts@garageone.com');
 }
 
 main()

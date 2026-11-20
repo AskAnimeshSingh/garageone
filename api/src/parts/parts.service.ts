@@ -3,11 +3,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { BranchIdFilter } from '../common/workshop-scope';
 import {
   PurchaseOrderStatus,
   SupplierType,
 } from '@prisma/client';
 import { enumFromApi, enumToApi, isoDate } from '../common/enum.util';
+import { notDeleted } from '../common/soft-delete.util';
 import { mapSparePart } from '../common/workshop.mapper';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
@@ -25,17 +27,17 @@ export class PartsService {
     private readonly realtime: RealtimeGateway,
   ) {}
 
-  async listParts(branchId: string) {
+  async listParts(branchId: BranchIdFilter) {
     const rows = await this.prisma.sparePart.findMany({
-      where: { branchId },
+      where: { branchId, ...notDeleted },
       orderBy: { partNumber: 'asc' },
     });
     return rows.map(mapSparePart);
   }
 
-  async getPart(branchId: string, id: string) {
+  async getPart(branchId: BranchIdFilter, id: string) {
     const row = await this.prisma.sparePart.findFirst({
-      where: { id, branchId },
+      where: { id, branchId, ...notDeleted },
     });
     if (!row) throw new NotFoundException('Part not found');
     return mapSparePart(row);
@@ -74,7 +76,7 @@ export class PartsService {
     return mapSparePart(row);
   }
 
-  async updatePart(branchId: string, id: string, dto: UpdatePartDto) {
+  async updatePart(branchId: BranchIdFilter, id: string, dto: UpdatePartDto) {
     const existing = await this.prisma.sparePart.findFirst({
       where: { id, branchId },
     });
@@ -107,23 +109,35 @@ export class PartsService {
     return mapSparePart(row);
   }
 
-  async listSuppliers(branchId: string) {
+  async removePart(branchId: BranchIdFilter, id: string) {
+    const existing = await this.prisma.sparePart.findFirst({
+      where: { id, branchId, ...notDeleted },
+    });
+    if (!existing) throw new NotFoundException('Part not found');
+    const row = await this.prisma.sparePart.update({
+      where: { id },
+      data: { deletedAt: new Date() },
+    });
+    return mapSparePart(row);
+  }
+
+  async listSuppliers(branchId: BranchIdFilter) {
     const rows = await this.prisma.supplier.findMany({
-      where: { branchId },
+      where: { branchId, ...notDeleted },
       orderBy: { name: 'asc' },
     });
     return rows.map((s) => this.mapSupplier(s));
   }
 
-  async getSupplier(branchId: string, id: string) {
+  async getSupplier(branchId: BranchIdFilter, id: string) {
     const row = await this.prisma.supplier.findFirst({
-      where: { id, branchId },
+      where: { id, branchId, ...notDeleted },
     });
     if (!row) throw new NotFoundException('Supplier not found');
     return this.mapSupplier(row);
   }
 
-  async updateSupplier(branchId: string, id: string, dto: UpdateSupplierDto) {
+  async updateSupplier(branchId: BranchIdFilter, id: string, dto: UpdateSupplierDto) {
     await this.getSupplier(branchId, id);
     const row = await this.prisma.supplier.update({
       where: { id },
@@ -168,9 +182,21 @@ export class PartsService {
     return this.mapSupplier(row);
   }
 
-  async listPurchaseOrders(branchId: string) {
+  async removeSupplier(branchId: BranchIdFilter, id: string) {
+    const existing = await this.prisma.supplier.findFirst({
+      where: { id, branchId, ...notDeleted },
+    });
+    if (!existing) throw new NotFoundException('Supplier not found');
+    const row = await this.prisma.supplier.update({
+      where: { id },
+      data: { deletedAt: new Date() },
+    });
+    return this.mapSupplier(row);
+  }
+
+  async listPurchaseOrders(branchId: BranchIdFilter) {
     const rows = await this.prisma.purchaseOrder.findMany({
-      where: { branchId },
+      where: { branchId, status: { not: PurchaseOrderStatus.CANCELLED } },
       include: { lines: { include: { sparePart: true } }, supplier: true },
       orderBy: { createdAt: 'desc' },
     });
@@ -209,7 +235,7 @@ export class PartsService {
     return this.mapPo(row);
   }
 
-  async receivePurchaseOrder(branchId: string, id: string) {
+  async receivePurchaseOrder(branchId: BranchIdFilter, id: string) {
     const po = await this.prisma.purchaseOrder.findFirst({
       where: { id, branchId },
       include: { lines: true },
@@ -229,7 +255,7 @@ export class PartsService {
           data: { quantity: { increment: qty } },
         });
         if (part.quantity <= part.minReorderQty) {
-          this.realtime.emitInventoryAlert(branchId, {
+          this.realtime.emitInventoryAlert(po.branchId, {
             partId: part.id,
             partNumber: part.partNumber,
             quantity: part.quantity,
@@ -250,7 +276,28 @@ export class PartsService {
     return this.mapPo(updated);
   }
 
-  async issuePart(branchId: string, dto: IssuePartDto) {
+  async removePurchaseOrder(branchId: BranchIdFilter, id: string) {
+    const po = await this.prisma.purchaseOrder.findFirst({
+      where: { id, branchId, status: { not: PurchaseOrderStatus.CANCELLED } },
+    });
+    if (!po) throw new NotFoundException('Purchase order not found');
+    if (
+      po.status === PurchaseOrderStatus.RECEIVED ||
+      po.status === PurchaseOrderStatus.PARTIAL
+    ) {
+      throw new BadRequestException(
+        'Received or partially received purchase orders cannot be cancelled',
+      );
+    }
+    const updated = await this.prisma.purchaseOrder.update({
+      where: { id },
+      data: { status: PurchaseOrderStatus.CANCELLED },
+      include: { lines: { include: { sparePart: true } }, supplier: true },
+    });
+    return this.mapPo(updated);
+  }
+
+  async issuePart(branchId: BranchIdFilter, dto: IssuePartDto) {
     const ro = await this.prisma.repairOrder.findFirst({
       where: { id: dto.repairOrderId, branchId },
     });
@@ -279,7 +326,7 @@ export class PartsService {
         where: { id: part.id },
       });
       if (updated.quantity <= updated.minReorderQty) {
-        this.realtime.emitInventoryAlert(branchId, {
+        this.realtime.emitInventoryAlert(ro.branchId, {
           partId: updated.id,
           partNumber: updated.partNumber,
           quantity: updated.quantity,
@@ -290,7 +337,7 @@ export class PartsService {
 
     const issue = await this.prisma.partsIssue.create({
       data: {
-        branchId,
+        branchId: ro.branchId,
         repairOrderId: dto.repairOrderId,
         sparePartId: sparePartId ?? null,
         partNumber: dto.partNumber,

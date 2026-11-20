@@ -33,7 +33,7 @@ export function DashboardPage() {
   const { getCustomer, getVehicle } = useCustomerVehicleMaps()
   const { data, isLoading } = useQuery({
     queryKey: ['dashboard'],
-    queryFn: getDashboardStats,
+    queryFn: () => getDashboardStats(),
   })
 
   const chartData = data

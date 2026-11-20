@@ -45,7 +45,7 @@ export function SystemSettingsPage() {
   const [form, setForm] = useState({
     appName: '',
     tagline: '',
-    primaryColor: '#f59e0b',
+    primaryColor: '#3075D4',
     sloganWorkshop: '',
     supportEmail: '',
     supportPhone: '',

@@ -12,9 +12,15 @@ enum UserRole {
   GARAGE_OWNER
   SERVICE_ADVISOR
   CONTROLLER
+  RECEPTIONIST
+  CRM_EXECUTIVE
   PARTS_MANAGER
+  PARTS_ADVISOR
+  PARTS_COUNTER
   ACCOUNTANT
   HR_ADMIN
+  TECHNICIAN
+  QC_TESTER
   CUSTOM
 }
 
@@ -159,8 +165,9 @@ model Role {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  users  User[]
+  tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  users       User[]
+  assignments UserRoleAssignment[]
 
   @@unique([tenantId, name])
   @@index([tenantId])
@@ -223,8 +230,24 @@ model User {
   createdEstimations  Estimation[]  @relation("EstCreator")
   auditLogs           AuditLog[]
   notifications       InAppNotification[]
+  roleAssignments     UserRoleAssignment[]
 
   @@index([tenantId, branchId])
+  @@index([roleId])
+}
+
+/// Additional roles assigned to a staff user (primary remains User.role / User.roleId).
+model UserRoleAssignment {
+  id        String   @id @default(cuid())
+  userId    String
+  roleId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@index([userId])
   @@index([roleId])
 }
 
@@ -391,6 +414,7 @@ model Vehicle {
   nextServiceDueDate DateTime?
   insuranceExpiry  DateTime?
   vinNotes         String   @default("")
+  deletedAt        DateTime?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -469,6 +493,7 @@ model RepairOrder {
   serviceReminderMonths Int?
   gatePassIssuedAt DateTime?
   gatePassIssuedBy String?
+  deletedAt        DateTime?
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
@@ -562,6 +587,7 @@ model InspectionReport {
   odometerKm        Int?
   fuelLevel         String   @default("")
   sharedVia         String[] @default([])
+  deletedAt         DateTime?
   createdAt         DateTime @default(now())
 
   repairOrder RepairOrder      @relation(fields: [repairOrderId], references: [id], onDelete: Cascade)
@@ -655,6 +681,7 @@ model SparePart {
   serialTracked   Boolean  @default(false)
   batchTracked    Boolean  @default(false)
   maxStock        Float?
+  deletedAt       DateTime?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -682,6 +709,7 @@ model Supplier {
   taxNumber    String       @default("")
   paymentTermsDays Int      @default(0)
   notes        String       @default("")
+  deletedAt    DateTime?
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 
@@ -877,6 +905,7 @@ model Lead {
   expectedValue Float @default(0)
   nextFollowUp DateTime?
   assignedTo String   @default("")
+  deletedAt  DateTime?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -948,7 +977,7 @@ model SystemConfig {
   tenantId           String   @unique
   appName            String   @default("GarageOne")
   tagline            String   @default("Workshop Management")
-  primaryColor       String   @default("#f59e0b")
+  primaryColor       String   @default("#3075D4")
   logoSidebarPath    String   @default("")
   logoLoginPath      String   @default("")
   faviconPath        String   @default("")

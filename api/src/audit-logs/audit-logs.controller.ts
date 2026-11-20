@@ -9,6 +9,10 @@ import type { Response } from 'express';
 import type { RequestUser } from '../auth/auth.types';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../common/decorators/permissions.decorator';
+import {
+  canSwitchWorkshops,
+  readBranchFilter,
+} from '../common/workshop-scope';
 import { AuditLogsService } from './audit-logs.service';
 
 @Controller('audit-logs')
@@ -27,6 +31,13 @@ export class AuditLogsController {
     @Query('dateTo') dateTo?: string,
   ) {
     const n = limit ? Number.parseInt(limit, 10) : 100;
+    const filter = readBranchFilter(user);
+    const branchId =
+      canSwitchWorkshops(user.role) && typeof filter !== 'string'
+        ? undefined
+        : typeof filter === 'string'
+          ? filter
+          : user.branchId;
     return this.auditLogs.list({
       limit: Number.isFinite(n) ? n : 100,
       userId,
@@ -34,8 +45,8 @@ export class AuditLogsController {
       entity,
       dateFrom,
       dateTo,
-      tenantId: user.role === 'SUPER_ADMIN' ? undefined : user.tenantId,
-      branchId: user.role === 'SUPER_ADMIN' ? undefined : user.branchId,
+      tenantId: user.tenantId,
+      branchId,
     });
   }
 
@@ -50,6 +61,13 @@ export class AuditLogsController {
     @Query('dateTo') dateTo?: string,
     @Res({ passthrough: true }) res?: Response,
   ) {
+    const filter = readBranchFilter(user);
+    const branchId =
+      canSwitchWorkshops(user.role) && typeof filter !== 'string'
+        ? undefined
+        : typeof filter === 'string'
+          ? filter
+          : user.branchId;
     const file = await this.auditLogs.export(format === 'pdf' ? 'pdf' : 'xlsx', {
       userId,
       action,
@@ -57,8 +75,8 @@ export class AuditLogsController {
       dateFrom,
       dateTo,
       limit: 500,
-      tenantId: user.role === 'SUPER_ADMIN' ? undefined : user.tenantId,
-      branchId: user.role === 'SUPER_ADMIN' ? undefined : user.branchId,
+      tenantId: user.tenantId,
+      branchId,
     });
     res?.setHeader('Content-Type', file.contentType);
     res?.setHeader(

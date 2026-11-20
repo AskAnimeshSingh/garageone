@@ -1,7 +1,11 @@
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../common/decorators/permissions.decorator';
 import type { RequestUser } from '../auth/auth.types';
+import {
+  readBranchFilter,
+  writeBranchId,
+} from '../common/workshop-scope';
 import { CreateAttendanceDto } from './dto/create-attendance.dto';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
 import { CreateLeaveRequestDto } from './dto/create-leave-request.dto';
@@ -16,13 +20,13 @@ export class HrController {
   @Get('employees')
   @RequirePermissions('hr:read')
   listEmployees(@CurrentUser() user: RequestUser) {
-    return this.hr.listEmployees(user.branchId);
+    return this.hr.listEmployees(readBranchFilter(user));
   }
 
   @Get('employees/:id')
   @RequirePermissions('hr:read')
   getEmployee(@CurrentUser() user: RequestUser, @Param('id') id: string) {
-    return this.hr.getEmployee(user.branchId, id);
+    return this.hr.getEmployee(readBranchFilter(user), id);
   }
 
   @Post('employees')
@@ -31,7 +35,7 @@ export class HrController {
     @CurrentUser() user: RequestUser,
     @Body() dto: CreateEmployeeDto,
   ) {
-    return this.hr.createEmployee(user.branchId, dto);
+    return this.hr.createEmployee(writeBranchId(user), dto);
   }
 
   @Patch('employees/:id')
@@ -41,13 +45,19 @@ export class HrController {
     @Param('id') id: string,
     @Body() dto: UpdateEmployeeDto,
   ) {
-    return this.hr.updateEmployee(user.branchId, id, dto);
+    return this.hr.updateEmployee(readBranchFilter(user), id, dto);
+  }
+
+  @Delete('employees/:id')
+  @RequirePermissions('hr:write')
+  removeEmployee(@CurrentUser() user: RequestUser, @Param('id') id: string) {
+    return this.hr.removeEmployee(readBranchFilter(user), id);
   }
 
   @Get('attendance')
   @RequirePermissions('hr:read')
   listAttendance(@CurrentUser() user: RequestUser) {
-    return this.hr.listAttendance(user.branchId);
+    return this.hr.listAttendance(readBranchFilter(user));
   }
 
   @Post('attendance')
@@ -56,13 +66,13 @@ export class HrController {
     @CurrentUser() user: RequestUser,
     @Body() dto: CreateAttendanceDto,
   ) {
-    return this.hr.createAttendance(user.branchId, dto);
+    return this.hr.createAttendance(writeBranchId(user), dto);
   }
 
   @Get('leave-requests')
   @RequirePermissions('hr:read')
   listLeave(@CurrentUser() user: RequestUser) {
-    return this.hr.listLeaveRequests(user.branchId);
+    return this.hr.listLeaveRequests(readBranchFilter(user));
   }
 
   @Post('leave-requests')
@@ -71,7 +81,7 @@ export class HrController {
     @CurrentUser() user: RequestUser,
     @Body() dto: CreateLeaveRequestDto,
   ) {
-    return this.hr.createLeaveRequest(user.branchId, dto);
+    return this.hr.createLeaveRequest(writeBranchId(user), dto);
   }
 
   @Patch('leave-requests/:id')
@@ -81,6 +91,6 @@ export class HrController {
     @Param('id') id: string,
     @Body() dto: UpdateLeaveRequestDto,
   ) {
-    return this.hr.updateLeaveRequest(user.branchId, id, dto);
+    return this.hr.updateLeaveRequest(readBranchFilter(user), id, dto);
   }
 }

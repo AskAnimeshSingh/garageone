@@ -63,11 +63,11 @@ const OPERATIONS_CORE: Permission[] = [
 ];
 
 /**
- * System Super Admin = multi-branch owner.
- * Can CREATE only: branches + branch admins (GARAGE_OWNER).
- * Can VIEW workshop data across modules (read-only).
+ * Owner (SUPER_ADMIN) = PRD "Owner".
+ * Multi-workshop monitoring + Authorized Branch Selection + platform:admin.
  *
- * Workshop Admin (GARAGE_OWNER) = day-to-day branch operations.
+ * Workshop in-charge (GARAGE_OWNER) = PRD branch admin.
+ * Full day-to-day ops on the assigned workshop only (no branch switcher).
  */
 const SUPER_ADMIN_PERMS: Permission[] = [
   'dashboard:view',
@@ -100,6 +100,47 @@ const WORKSHOP_ADMIN_PERMS: Permission[] = ALL.filter(
 );
 
 /** Role → permissions matrix (proposal: RBAC + multi-location owner vs workshop ops). */
+const RECEPTIONIST_PERMS: Permission[] = [
+  'dashboard:view',
+  'customers:read',
+  'customers:write',
+  'vehicles:read',
+  'vehicles:write',
+  'bookings:read',
+  'bookings:write',
+  'repair_orders:read',
+  'settings:security',
+];
+
+const CRM_EXECUTIVE_PERMS: Permission[] = [
+  'dashboard:view',
+  'customers:read',
+  'customers:write',
+  'crm:read',
+  'crm:write',
+  'settings:security',
+];
+
+const PARTS_ADVISOR_PERMS: Permission[] = [
+  'dashboard:view',
+  'customers:read',
+  'vehicles:read',
+  'repair_orders:read',
+  'parts:read',
+  'parts:write',
+  'settings:security',
+];
+
+const PARTS_COUNTER_PERMS: Permission[] = [
+  'dashboard:view',
+  'customers:read',
+  'customers:write',
+  'vehicles:read',
+  'parts:read',
+  'parts:write',
+  'settings:security',
+];
+
 export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   SUPER_ADMIN: SUPER_ADMIN_PERMS,
   GARAGE_OWNER: WORKSHOP_ADMIN_PERMS,
@@ -118,6 +159,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'parts:read',
     'settings:security',
   ],
+  RECEPTIONIST: RECEPTIONIST_PERMS,
+  CRM_EXECUTIVE: CRM_EXECUTIVE_PERMS,
   PARTS_MANAGER: [
     'dashboard:view',
     'customers:read',
@@ -131,6 +174,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'purchase_orders:write',
     'settings:security',
   ],
+  PARTS_ADVISOR: PARTS_ADVISOR_PERMS,
+  PARTS_COUNTER: PARTS_COUNTER_PERMS,
   ACCOUNTANT: [
     'dashboard:view',
     'customers:read',
@@ -146,6 +191,21 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'users:read',
     'settings:security',
   ],
+  TECHNICIAN: [
+    'dashboard:view',
+    'repair_orders:read',
+    'repair_orders:write',
+    'technicians:read',
+    'settings:security',
+  ],
+  QC_TESTER: [
+    'dashboard:view',
+    'repair_orders:read',
+    'repair_orders:write',
+    'inspections:read',
+    'inspections:write',
+    'settings:security',
+  ],
   /** Permissions come from Role.permissions when roleId is set */
   CUSTOM: [],
 };
@@ -154,16 +214,51 @@ export function permissionsForRole(role: UserRole): Permission[] {
   return ROLE_PERMISSIONS[role] ?? [];
 }
 
+function filterValidPermissions(list: string[] | null | undefined): Permission[] {
+  if (!list?.length) return [];
+  const allowed = new Set<string>(PERMISSIONS);
+  return list.filter((p) => allowed.has(p)) as Permission[];
+}
+
+/** Permissions from one Role row: DB list wins; else system key matrix. */
+export function permissionsFromRoleRow(
+  roleKey: UserRole | string,
+  rolePermissions?: string[] | null,
+): Permission[] {
+  const fromDb = filterValidPermissions(rolePermissions);
+  if (fromDb.length > 0) return fromDb;
+  const key = roleKey as UserRole;
+  return permissionsForRole(key);
+}
+
 /** Resolve effective permissions: custom Role row wins over enum matrix. */
 export function resolvePermissions(
   role: UserRole,
   rolePermissions?: string[] | null,
 ): Permission[] {
-  if (rolePermissions && rolePermissions.length > 0) {
-    const allowed = new Set<string>(PERMISSIONS);
-    return rolePermissions.filter((p) => allowed.has(p)) as Permission[];
+  return permissionsFromRoleRow(role, rolePermissions);
+}
+
+/** Union permissions from primary role + all assigned Role rows. */
+export function resolvePermissionsUnion(
+  primaryRole: UserRole,
+  primaryPermissions: string[] | null | undefined,
+  additionalRoles: Array<{ key: string; permissions: string[] }> = [],
+): Permission[] {
+  const set = new Set<Permission>();
+  for (const p of permissionsFromRoleRow(primaryRole, primaryPermissions)) {
+    set.add(p);
   }
-  return permissionsForRole(role);
+  for (const row of additionalRoles) {
+    const key =
+      row.key && row.key in ROLE_PERMISSIONS
+        ? (row.key as UserRole)
+        : UserRole.CUSTOM;
+    for (const p of permissionsFromRoleRow(key, row.permissions)) {
+      set.add(p);
+    }
+  }
+  return [...set];
 }
 
 export function roleHasPermission(role: UserRole, permission: Permission): boolean {

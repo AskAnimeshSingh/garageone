@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
-import { Eye, Pencil, Plus } from 'lucide-react'
+import { Eye, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   approveEstimation,
+  deleteEstimation,
   denyEstimation,
   listEstimations,
 } from '@/shared/api/workshopApi'
@@ -12,16 +13,18 @@ import { Button } from '@/shared/components/ui/Button'
 import { Badge } from '@/shared/components/ui/Badge'
 import { useAuthStore } from '@/shared/stores/authStore'
 import { usePermissions } from '@/shared/hooks/usePermissions'
+import { useWorkshopScope } from '@/shared/hooks/useWorkshopScope'
 import { calcLinesTotal, formatCurrency, fullName } from '@/shared/utils/format'
 
 export function EstimationsPage() {
   const user = useAuthStore((s) => s.user)!
+  const workshopScope = useWorkshopScope()
   const navigate = useNavigate()
   const { can } = usePermissions()
   const canWrite = can('estimations:write')
   const qc = useQueryClient()
   const { data: rows = [], isLoading } = useQuery({
-    queryKey: ['estimations'],
+    queryKey: ['estimations', workshopScope],
     queryFn: listEstimations,
   })
   const { getCustomer, getVehicle } = useCustomerVehicleMaps()
@@ -37,6 +40,11 @@ export function EstimationsPage() {
 
   const deny = useMutation({
     mutationFn: denyEstimation,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['estimations'] }),
+  })
+
+  const remove = useMutation({
+    mutationFn: deleteEstimation,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['estimations'] }),
   })
 
@@ -136,6 +144,16 @@ export function EstimationsPage() {
                           </Button>
                           <Button size="sm" variant="secondary" onClick={() => deny.mutate(est.id)}>
                             Deny
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            disabled={remove.isPending}
+                            onClick={() => {
+                              if (confirm('Delete this estimation?')) remove.mutate(est.id)
+                            }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
                           </Button>
                         </>
                       )}

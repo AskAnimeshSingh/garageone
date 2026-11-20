@@ -5,11 +5,12 @@ import {
   getPublicBranding,
   type SystemBranding,
 } from '@/shared/api/systemApi'
+import { THEME, applyThemeVars } from '@/shared/theme/tokens'
 
 const FALLBACK: SystemBranding = {
   appName: 'GarageOne',
   tagline: 'Smarter Garage Management',
-  primaryColor: '#f59e0b',
+  primaryColor: THEME.button,
   logoSidebarUrl: null,
   logoLoginUrl: null,
   faviconUrl: null,
@@ -41,6 +42,8 @@ export function useBranding() {
     ? `${brandingAssetUrl(data.loginHeroUrl)}?v=${v}`
     : null
 
+  const primaryColor = data.primaryColor || THEME.button
+
   useEffect(() => {
     document.title = `${data.appName || 'GarageOne'} Admin`
     const href = faviconSrc || '/favicon.svg'
@@ -53,12 +56,23 @@ export function useBranding() {
     link.href = href
   }, [data.appName, faviconSrc])
 
+  // Dynamic theme: System Settings → Primary accent color drives buttons.
+  // Background / text / sidebar stay on the code palette for now.
+  useEffect(() => {
+    applyThemeVars(document.documentElement, {
+      button: primaryColor,
+      sidebar: THEME.sidebar,
+      bg: THEME.bg,
+      text: THEME.text,
+    })
+  }, [primaryColor])
+
   return {
     ...query,
     branding: data,
     appName: data.appName || 'GarageOne',
     tagline: data.tagline || 'Smarter Garage Management',
-    primaryColor: data.primaryColor || '#f59e0b',
+    primaryColor,
     sloganWorkshop:
       data.sloganWorkshop ||
       'GarageOne Workshop App: Smarter Garage Management.',

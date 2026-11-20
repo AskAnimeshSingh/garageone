@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import type { BranchIdFilter } from '../common/workshop-scope';
 import {
   CampaignChannel,
   CustomerStatus,
@@ -66,7 +67,7 @@ export class ReportsService {
   }
 
   async build(
-    branchId: string,
+    branchId: BranchIdFilter,
     type: ReportType,
     filters: ReportQueryDto = {},
   ): Promise<ReportResult> {
@@ -75,7 +76,7 @@ export class ReportsService {
 
     const builders: Record<
       ReportType,
-      (branchId: string, filters: ReportQueryDto) => Promise<Omit<ReportResult, 'type' | 'module' | 'title' | 'generatedAt' | 'filtersApplied'>>
+      (branchId: BranchIdFilter, filters: ReportQueryDto) => Promise<Omit<ReportResult, 'type' | 'module' | 'title' | 'generatedAt' | 'filtersApplied'>>
     > = {
       job_status: this.jobStatus.bind(this),
       wip_aging: this.wipAging.bind(this),
@@ -111,7 +112,7 @@ export class ReportsService {
   }
 
   async export(
-    branchId: string,
+    branchId: BranchIdFilter,
     type: ReportType,
     format: 'pdf' | 'xlsx' | 'excel',
     filters: ReportQueryDto = {},
@@ -137,7 +138,7 @@ export class ReportsService {
   }
 
   /** Legacy dashboard snapshot used by older UI. */
-  async operations(branchId: string) {
+  async operations(branchId: BranchIdFilter) {
     const report = await this.build(branchId, 'wip_aging', {});
     const jobStatus = await this.build(branchId, 'job_status', {});
     const advisor = await this.build(branchId, 'advisor_performance', {});
@@ -204,7 +205,7 @@ export class ReportsService {
     };
   }
 
-  private async jobStatus(branchId: string, filters: ReportQueryDto) {
+  private async jobStatus(branchId: BranchIdFilter, filters: ReportQueryDto) {
     const repairOrders = await this.prisma.repairOrder.findMany({
       where: this.roWhere(branchId, filters),
       select: { status: true },
@@ -242,7 +243,7 @@ export class ReportsService {
     };
   }
 
-  private async wipAging(branchId: string, filters: ReportQueryDto) {
+  private async wipAging(branchId: BranchIdFilter, filters: ReportQueryDto) {
     const base = this.roWhere(branchId, filters);
     const repairOrders = await this.prisma.repairOrder.findMany({
       where: {
@@ -300,7 +301,7 @@ export class ReportsService {
     };
   }
 
-  private async advisorPerformance(branchId: string, filters: ReportQueryDto) {
+  private async advisorPerformance(branchId: BranchIdFilter, filters: ReportQueryDto) {
     const dateFrom = parseDayStart(filters.dateFrom);
     const dateTo = parseDayEnd(filters.dateTo);
 
@@ -445,7 +446,7 @@ export class ReportsService {
   }
 
   private async technicianProductivity(
-    branchId: string,
+    branchId: BranchIdFilter,
     filters: ReportQueryDto,
   ) {
     const status = filters.status
@@ -494,7 +495,7 @@ export class ReportsService {
     };
   }
 
-  private async stockValuation(branchId: string, filters: ReportQueryDto) {
+  private async stockValuation(branchId: BranchIdFilter, filters: ReportQueryDto) {
     const parts = await this.prisma.sparePart.findMany({
       where: {
         branchId,
@@ -549,7 +550,7 @@ export class ReportsService {
     };
   }
 
-  private async lowStock(branchId: string, filters: ReportQueryDto) {
+  private async lowStock(branchId: BranchIdFilter, filters: ReportQueryDto) {
     const parts = await this.prisma.sparePart.findMany({
       where: {
         branchId,
@@ -590,7 +591,7 @@ export class ReportsService {
     };
   }
 
-  private async partsUsage(branchId: string, filters: ReportQueryDto) {
+  private async partsUsage(branchId: BranchIdFilter, filters: ReportQueryDto) {
     const dateFrom = parseDayStart(filters.dateFrom);
     const dateTo = parseDayEnd(filters.dateTo);
 
@@ -645,7 +646,7 @@ export class ReportsService {
     };
   }
 
-  private async salesSummary(branchId: string, filters: ReportQueryDto) {
+  private async salesSummary(branchId: BranchIdFilter, filters: ReportQueryDto) {
     const invoices = await this.prisma.invoice.findMany({
       where: this.invoiceWhere(branchId, filters),
       include: {
@@ -710,7 +711,7 @@ export class ReportsService {
     };
   }
 
-  private async unpaidInvoices(branchId: string, filters: ReportQueryDto) {
+  private async unpaidInvoices(branchId: BranchIdFilter, filters: ReportQueryDto) {
     const invoices = await this.prisma.invoice.findMany({
       where: {
         ...this.invoiceWhere(branchId, {
@@ -772,7 +773,7 @@ export class ReportsService {
     };
   }
 
-  private async arAging(branchId: string, filters: ReportQueryDto) {
+  private async arAging(branchId: BranchIdFilter, filters: ReportQueryDto) {
     const invoices = await this.prisma.invoice.findMany({
       where: {
         ...this.invoiceWhere(branchId, filters),
@@ -833,7 +834,7 @@ export class ReportsService {
     };
   }
 
-  private async taxSummary(branchId: string, filters: ReportQueryDto) {
+  private async taxSummary(branchId: BranchIdFilter, filters: ReportQueryDto) {
     const invoices = await this.prisma.invoice.findMany({
       where: this.invoiceWhere(branchId, filters),
       include: {
@@ -873,7 +874,7 @@ export class ReportsService {
     };
   }
 
-  private async jobProfit(branchId: string, filters: ReportQueryDto) {
+  private async jobProfit(branchId: BranchIdFilter, filters: ReportQueryDto) {
     const repairOrders = await this.prisma.repairOrder.findMany({
       where: this.roWhere(branchId, filters),
       include: {
@@ -947,7 +948,7 @@ export class ReportsService {
     };
   }
 
-  private async hrHeadcount(branchId: string, filters: ReportQueryDto) {
+  private async hrHeadcount(branchId: BranchIdFilter, filters: ReportQueryDto) {
     const employees = await this.prisma.employee.findMany({
       where: {
         branchId,
@@ -1009,7 +1010,7 @@ export class ReportsService {
     };
   }
 
-  private async hrAttendance(branchId: string, filters: ReportQueryDto) {
+  private async hrAttendance(branchId: BranchIdFilter, filters: ReportQueryDto) {
     const dateFrom = parseDayStart(filters.dateFrom);
     const dateTo = parseDayEnd(filters.dateTo);
 
@@ -1075,7 +1076,7 @@ export class ReportsService {
     };
   }
 
-  private async hrLeave(branchId: string, filters: ReportQueryDto) {
+  private async hrLeave(branchId: BranchIdFilter, filters: ReportQueryDto) {
     const dateFrom = parseDayStart(filters.dateFrom);
     const dateTo = parseDayEnd(filters.dateTo);
     const status = filters.status
@@ -1155,7 +1156,7 @@ export class ReportsService {
     };
   }
 
-  private async crmCustomers(branchId: string, filters: ReportQueryDto) {
+  private async crmCustomers(branchId: BranchIdFilter, filters: ReportQueryDto) {
     const dateFrom = parseDayStart(filters.dateFrom);
     const dateTo = parseDayEnd(filters.dateTo);
     const customerStatus = filters.customerStatus
@@ -1236,7 +1237,7 @@ export class ReportsService {
     };
   }
 
-  private async crmTopCustomers(branchId: string, filters: ReportQueryDto) {
+  private async crmTopCustomers(branchId: BranchIdFilter, filters: ReportQueryDto) {
     const base = await this.crmCustomers(branchId, filters);
     const rows = [...base.rows]
       .sort((a, b) => Number(b.spend) - Number(a.spend))
@@ -1255,7 +1256,7 @@ export class ReportsService {
     };
   }
 
-  private async crmInactive(branchId: string, filters: ReportQueryDto) {
+  private async crmInactive(branchId: BranchIdFilter, filters: ReportQueryDto) {
     const cutoff = parseDayStart(filters.dateFrom) ?? new Date();
     if (!filters.dateFrom) {
       cutoff.setDate(cutoff.getDate() - 90);
@@ -1313,7 +1314,7 @@ export class ReportsService {
     };
   }
 
-  private async crmCampaigns(branchId: string, filters: ReportQueryDto) {
+  private async crmCampaigns(branchId: BranchIdFilter, filters: ReportQueryDto) {
     const dateFrom = parseDayStart(filters.dateFrom);
     const dateTo = parseDayEnd(filters.dateTo);
     const channel = filters.channel
@@ -1369,7 +1370,7 @@ export class ReportsService {
     };
   }
 
-  private async crmLeads(branchId: string, filters: ReportQueryDto) {
+  private async crmLeads(branchId: BranchIdFilter, filters: ReportQueryDto) {
     const dateFrom = parseDayStart(filters.dateFrom);
     const dateTo = parseDayEnd(filters.dateTo);
 
@@ -1428,7 +1429,7 @@ export class ReportsService {
     };
   }
 
-  private roWhere(branchId: string, filters: ReportQueryDto) {
+  private roWhere(branchId: BranchIdFilter, filters: ReportQueryDto) {
     const dateFrom = parseDayStart(filters.dateFrom);
     const dateTo = parseDayEnd(filters.dateTo);
     const status = filters.status
@@ -1471,7 +1472,7 @@ export class ReportsService {
     };
   }
 
-  private invoiceWhere(branchId: string, filters: ReportQueryDto) {
+  private invoiceWhere(branchId: BranchIdFilter, filters: ReportQueryDto) {
     const dateFrom = parseDayStart(filters.dateFrom);
     const dateTo = parseDayEnd(filters.dateTo);
     const status = filters.invoiceStatus

@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { BranchIdFilter } from '../common/workshop-scope';
 import {
   InvoiceStatus,
   JobCardStatus,
@@ -7,6 +12,7 @@ import {
   TechnicianStatus,
 } from '@prisma/client';
 import { AccountingService } from '../accounting/accounting.service';
+import { notDeleted } from '../common/soft-delete.util';
 import { enumFromApi } from '../common/enum.util';
 import {
   mapCustomer,
@@ -83,10 +89,10 @@ export class RepairOrdersService {
     private readonly accounting: AccountingService,
   ) {}
 
-  async list(branchId: string, query = '') {
+  async list(branchId: BranchIdFilter, query = '') {
     const q = query.trim().toLowerCase();
     const rows = await this.prisma.repairOrder.findMany({
-      where: { branchId },
+      where: { branchId, ...notDeleted },
       include: roInclude,
       orderBy: { createdAt: 'desc' },
     });
@@ -109,9 +115,9 @@ export class RepairOrdersService {
     return filtered.map(mapRepairOrder);
   }
 
-  async getDetail(branchId: string, id: string) {
+  async getDetail(branchId: BranchIdFilter, id: string) {
     const ro = await this.prisma.repairOrder.findFirst({
-      where: { id, branchId },
+      where: { id, branchId, ...notDeleted },
       include: roInclude,
     });
     if (!ro) throw new NotFoundException('Repair order not found');
@@ -160,7 +166,7 @@ export class RepairOrdersService {
     };
   }
 
-  async issueGatePass(branchId: string, id: string, issuer: RequestUser, notes?: string) {
+  async issueGatePass(branchId: BranchIdFilter, id: string, issuer: RequestUser, notes?: string) {
     const ro = await this.prisma.repairOrder.findFirst({
       where: { id, branchId },
     });
@@ -260,7 +266,7 @@ export class RepairOrdersService {
     };
   }
 
-  async update(branchId: string, id: string, dto: UpdateRepairOrderDto) {
+  async update(branchId: BranchIdFilter, id: string, dto: UpdateRepairOrderDto) {
     const existing = await this.prisma.repairOrder.findFirst({
       where: { id, branchId },
     });
@@ -329,15 +335,15 @@ export class RepairOrdersService {
     });
 
     if (dto.technicianIds) {
-      await this.syncTechnicians(branchId, id, dto.technicianIds);
+      await this.syncTechnicians(existing.branchId, id, dto.technicianIds);
     }
 
-    this.realtime.emitJobStatus(branchId, mapRepairOrder(ro));
+    this.realtime.emitJobStatus(existing.branchId, mapRepairOrder(ro));
     return mapRepairOrder(ro);
   }
 
   async updateStatus(
-    branchId: string,
+    branchId: BranchIdFilter,
     tenantId: string,
     id: string,
     dto: UpdateJobStatusDto,
@@ -387,7 +393,7 @@ export class RepairOrdersService {
       },
       include: roInclude,
     });
-    this.realtime.emitJobStatus(branchId, mapRepairOrder(ro));
+    this.realtime.emitJobStatus(existing.branchId, mapRepairOrder(ro));
 
     // Auto-generate invoice + email customer when job is ready / delivered
     let billing:
@@ -395,7 +401,7 @@ export class RepairOrdersService {
       | undefined;
     try {
       billing = await this.accounting.ensureInvoiceOnCompletion({
-        branchId,
+        branchId: existing.branchId,
         tenantId,
         repairOrderId: id,
         status,
@@ -410,8 +416,38 @@ export class RepairOrdersService {
     };
   }
 
+  async remove(branchId: BranchIdFilter, id: string) {
+    const existing = await this.prisma.repairOrder.findFirst({
+      where: { id, branchId, ...notDeleted },
+      include: roInclude,
+    });
+    if (!existing) throw new NotFoundException('Repair order not found');
+    if (existing.status === JobCardStatus.DELIVERED) {
+      throw new BadRequestException('Delivered repair orders cannot be deleted');
+    }
+    const posted = await this.prisma.invoice.count({
+      where: {
+        branchId,
+        repairOrderId: id,
+        status: { in: [InvoiceStatus.POSTED, InvoiceStatus.PAID] },
+      },
+    });
+    if (posted > 0) {
+      throw new BadRequestException(
+        'Repair orders with posted invoices cannot be deleted',
+      );
+    }
+    const row = await this.prisma.repairOrder.update({
+      where: { id },
+      data: { deletedAt: new Date() },
+      include: roInclude,
+    });
+    await this.syncTechnicians(branchId, id, []);
+    return mapRepairOrder(row);
+  }
+
   private async syncTechnicians(
-    branchId: string,
+    branchId: BranchIdFilter,
     roId: string,
     technicianIds: string[],
   ) {

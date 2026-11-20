@@ -10,11 +10,14 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-steel-800 text-white hover:bg-steel-900 shadow-sm',
-  secondary: 'bg-white text-steel-800 border border-steel-200 hover:bg-steel-50',
-  ghost: 'bg-transparent text-steel-700 hover:bg-steel-100',
+  primary:
+    'bg-[var(--app-button)] text-white hover:bg-[var(--app-button-hover)] shadow-sm',
+  secondary:
+    'bg-white text-[var(--app-text)] border border-[var(--app-border)] hover:bg-[var(--app-bg)]',
+  ghost: 'bg-transparent text-[var(--app-muted)] hover:bg-[var(--app-bg)] hover:text-[var(--app-text)]',
   danger: 'bg-danger-500 text-white hover:bg-red-700',
-  accent: 'bg-accent-500 text-white hover:bg-accent-600 shadow-sm',
+  accent:
+    'bg-[var(--app-button)] text-white hover:bg-[var(--app-button-hover)] shadow-sm',
 }
 
 const sizes: Record<Size, string> = {

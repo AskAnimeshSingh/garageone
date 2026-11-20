@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { BranchIdFilter } from '../common/workshop-scope';
 import {
   InvoiceStatus,
   JobCardStatus,
@@ -35,7 +36,7 @@ export class AccountingService {
     private readonly system: SystemService,
   ) {}
 
-  async listInvoices(branchId: string) {
+  async listInvoices(branchId: BranchIdFilter) {
     const rows = await this.prisma.invoice.findMany({
       where: { branchId },
       include: invoiceInclude,
@@ -44,7 +45,7 @@ export class AccountingService {
     return rows.map((inv) => this.mapInvoice(inv));
   }
 
-  async getInvoice(branchId: string, id: string) {
+  async getInvoice(branchId: BranchIdFilter, id: string) {
     const row = await this.prisma.invoice.findFirst({
       where: { id, branchId },
       include: invoiceInclude,
@@ -54,7 +55,7 @@ export class AccountingService {
   }
 
   async createInvoiceFromRepairOrder(
-    branchId: string,
+    branchId: BranchIdFilter,
     repairOrderId: string,
     opts?: { autoEmail?: boolean; tenantId?: string },
   ) {
@@ -89,7 +90,7 @@ export class AccountingService {
    * Returns null when skipped (internal/back-job or already invoiced path handled).
    */
   async ensureInvoiceOnCompletion(input: {
-    branchId: string;
+    branchId: BranchIdFilter;
     tenantId: string;
     repairOrderId: string;
     status: JobCardStatus;
@@ -148,7 +149,7 @@ export class AccountingService {
     return { skipped: false as const, created, emailed, invoice: fresh };
   }
 
-  private async buildInvoiceFromRo(branchId: string, repairOrderId: string) {
+  private async buildInvoiceFromRo(branchId: BranchIdFilter, repairOrderId: string) {
     const ro = await this.prisma.repairOrder.findFirst({
       where: { id: repairOrderId, branchId },
       include: { laborLines: true, partLines: true },
@@ -164,14 +165,17 @@ export class AccountingService {
     const taxAmount = taxable * (taxRate / 100);
     const totalAmount = taxable + taxAmount;
 
-    const count = await this.prisma.invoice.count({ where: { branchId } });
+    const writeBranch = ro.branchId;
+    const count = await this.prisma.invoice.count({
+      where: { branchId: writeBranch },
+    });
     const invoiceNumber = `INV-2026-${String(500 + count + 1).padStart(4, '0')}`;
     const dueDate = new Date();
     dueDate.setDate(dueDate.getDate() + 7);
 
     const row = await this.prisma.invoice.create({
       data: {
-        branchId,
+        branchId: writeBranch,
         invoiceNumber,
         customerId: ro.customerId,
         repairOrderId: ro.id,
@@ -192,7 +196,7 @@ export class AccountingService {
 
     await this.prisma.ledgerEntry.create({
       data: {
-        branchId,
+        branchId: writeBranch,
         accountCode: '4000',
         accountName: 'Service Revenue',
         debit: 0,
@@ -237,7 +241,7 @@ export class AccountingService {
     return this.mapInvoice(row, true);
   }
 
-  async emailInvoice(branchId: string, invoiceId: string, tenantId: string) {
+  async emailInvoice(branchId: BranchIdFilter, invoiceId: string, tenantId: string) {
     const inv = await this.prisma.invoice.findFirst({
       where: { id: invoiceId, branchId },
       include: invoiceInclude,
@@ -293,7 +297,7 @@ export class AccountingService {
     const branding = await this.system.getBranding(tenantId);
     const mail = buildInvoiceEmail({
       appName: cfg?.appName || branding.appName || 'GarageOne',
-      primaryColor: cfg?.primaryColor || branding.primaryColor || '#f59e0b',
+      primaryColor: cfg?.primaryColor || branding.primaryColor || '#3075D4',
       currency: cfg?.currency || branding.currency || 'SAR',
       supportEmail: cfg?.supportEmail || branding.supportEmail || '',
       supportPhone: cfg?.supportPhone || branding.supportPhone || '',
@@ -361,7 +365,7 @@ export class AccountingService {
     }
   }
 
-  async addPayment(branchId: string, invoiceId: string, dto: CreatePaymentDto) {
+  async addPayment(branchId: BranchIdFilter, invoiceId: string, dto: CreatePaymentDto) {
     const invoice = await this.prisma.invoice.findFirst({
       where: { id: invoiceId, branchId },
     });
@@ -390,7 +394,7 @@ export class AccountingService {
       });
       await tx.ledgerEntry.create({
         data: {
-          branchId,
+          branchId: invoice.branchId,
           accountCode: '1000',
           accountName: 'Cash',
           debit: dto.amount,
@@ -406,7 +410,7 @@ export class AccountingService {
     return this.mapInvoice(result, true);
   }
 
-  async ledger(branchId: string) {
+  async ledger(branchId: BranchIdFilter) {
     const rows = await this.prisma.ledgerEntry.findMany({
       where: { branchId },
       orderBy: { postedAt: 'desc' },
@@ -424,7 +428,7 @@ export class AccountingService {
     }));
   }
 
-  async summary(branchId: string) {
+  async summary(branchId: BranchIdFilter) {
     const invoices = await this.prisma.invoice.findMany({ where: { branchId } });
     const ledger = await this.prisma.ledgerEntry.findMany({
       where: { branchId },

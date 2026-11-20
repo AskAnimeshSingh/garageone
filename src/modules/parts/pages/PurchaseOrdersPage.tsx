@@ -1,6 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm, useFieldArray } from 'react-hook-form'
-import { createPurchaseOrder, listParts, listPurchaseOrders, listSuppliers, receivePurchaseOrder } from '@/shared/api/adminApi'
+import {
+  createPurchaseOrder,
+  deletePurchaseOrder,
+  listParts,
+  listPurchaseOrders,
+  listSuppliers,
+  receivePurchaseOrder,
+} from '@/shared/api/adminApi'
 import { PageHeader } from '@/shared/components/ui/PageHeader'
 import { Card } from '@/shared/components/ui/Card'
 import { Input } from '@/shared/components/ui/Input'
@@ -55,6 +62,12 @@ export function PurchaseOrdersPage() {
       qc.invalidateQueries({ queryKey: ['purchase-orders'] })
       qc.invalidateQueries({ queryKey: ['parts'] })
     },
+  })
+
+  const cancelPo = useMutation({
+    mutationFn: deletePurchaseOrder,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['purchase-orders'] }),
+    onError: (e) => setError(getApiErrorMessage(e)),
   })
 
   return (
@@ -132,6 +145,18 @@ export function PurchaseOrdersPage() {
                 {po.status !== 'received' && (
                   <Button size="sm" onClick={() => receive.mutate(po.id)} disabled={receive.isPending}>
                     Receive
+                  </Button>
+                )}
+                {(po.status === 'draft' || po.status === 'ordered') && (
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    disabled={cancelPo.isPending}
+                    onClick={() => {
+                      if (confirm(`Cancel PO ${po.poNumber}?`)) cancelPo.mutate(po.id)
+                    }}
+                  >
+                    Cancel
                   </Button>
                 )}
               </div>

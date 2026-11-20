@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import type { BranchIdFilter } from '../common/workshop-scope';
 import { EmploymentType, LeaveStatus } from '@prisma/client';
 import { dateOnly, enumFromApi, enumToApi, isoDate } from '../common/enum.util';
 import { PrismaService } from '../prisma/prisma.service';
@@ -12,23 +13,23 @@ import { UpdateLeaveRequestDto } from './dto/update-leave-request.dto';
 export class HrService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async listEmployees(branchId: string) {
+  async listEmployees(branchId: BranchIdFilter) {
     const rows = await this.prisma.employee.findMany({
-      where: { branchId },
+      where: { branchId, isActive: true },
       orderBy: { employeeNumber: 'asc' },
     });
     return rows.map((e) => this.mapEmployee(e));
   }
 
-  async getEmployee(branchId: string, id: string) {
+  async getEmployee(branchId: BranchIdFilter, id: string) {
     const row = await this.prisma.employee.findFirst({
-      where: { id, branchId },
+      where: { id, branchId, isActive: true },
     });
     if (!row) throw new NotFoundException('Employee not found');
     return this.mapEmployee(row);
   }
 
-  async updateEmployee(branchId: string, id: string, dto: UpdateEmployeeDto) {
+  async updateEmployee(branchId: BranchIdFilter, id: string, dto: UpdateEmployeeDto) {
     const existing = await this.prisma.employee.findFirst({
       where: { id, branchId },
     });
@@ -76,6 +77,18 @@ export class HrService {
     return this.mapEmployee(row);
   }
 
+  async removeEmployee(branchId: BranchIdFilter, id: string) {
+    const existing = await this.prisma.employee.findFirst({
+      where: { id, branchId, isActive: true },
+    });
+    if (!existing) throw new NotFoundException('Employee not found');
+    const row = await this.prisma.employee.update({
+      where: { id },
+      data: { isActive: false },
+    });
+    return this.mapEmployee(row);
+  }
+
   async createEmployee(branchId: string, dto: CreateEmployeeDto) {
     const count = await this.prisma.employee.count({ where: { branchId } });
     const employeeNumber = `EMP-${100 + count + 1}`;
@@ -109,7 +122,7 @@ export class HrService {
     return this.mapEmployee(row);
   }
 
-  async listAttendance(branchId: string) {
+  async listAttendance(branchId: BranchIdFilter) {
     const rows = await this.prisma.attendance.findMany({
       where: { employee: { branchId } },
       include: { employee: true },
@@ -145,7 +158,7 @@ export class HrService {
     return row;
   }
 
-  async listLeaveRequests(branchId: string) {
+  async listLeaveRequests(branchId: BranchIdFilter) {
     const rows = await this.prisma.leaveRequest.findMany({
       where: { employee: { branchId } },
       include: { employee: true },
@@ -182,7 +195,7 @@ export class HrService {
   }
 
   async updateLeaveRequest(
-    branchId: string,
+    branchId: BranchIdFilter,
     id: string,
     dto: UpdateLeaveRequestDto,
   ) {

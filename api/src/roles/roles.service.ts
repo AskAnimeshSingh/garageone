@@ -21,13 +21,13 @@ const SYSTEM_ROLE_DEFS: Array<{
 }> = [
   {
     key: UserRole.SUPER_ADMIN,
-    name: 'System Super Admin',
-    description: 'Multi-branch owner — branches, branch admins, oversight',
+    name: 'Owner',
+    description: 'Multi-workshop owner — workshops, workshop admins, oversight',
   },
   {
     key: UserRole.GARAGE_OWNER,
-    name: 'Branch Admin',
-    description: 'Full workshop operations for a branch',
+    name: 'Workshop in-charge',
+    description: 'Full workshop operations for assigned workshop',
   },
   {
     key: UserRole.SERVICE_ADVISOR,
@@ -36,23 +36,53 @@ const SYSTEM_ROLE_DEFS: Array<{
   },
   {
     key: UserRole.CONTROLLER,
-    name: 'Controller / Foreman',
+    name: 'Workshop Controller',
     description: 'Workshop floor control',
   },
   {
+    key: UserRole.RECEPTIONIST,
+    name: 'Receptionist',
+    description: 'Reception — customers, vehicles, bookings',
+  },
+  {
+    key: UserRole.CRM_EXECUTIVE,
+    name: 'CRM & Marketing executive',
+    description: 'Leads, campaigns, and customer marketing',
+  },
+  {
     key: UserRole.PARTS_MANAGER,
-    name: 'Parts Manager',
+    name: 'Parts & Purchasing In-Charge',
     description: 'Parts, suppliers, purchase orders',
   },
   {
+    key: UserRole.PARTS_ADVISOR,
+    name: 'Workshop Parts advisor',
+    description: 'Workshop parts issue and inventory support',
+  },
+  {
+    key: UserRole.PARTS_COUNTER,
+    name: 'Parts Counter Sales Advisor',
+    description: 'Counter parts sales and customer parts requests',
+  },
+  {
     key: UserRole.ACCOUNTANT,
-    name: 'Accountant',
+    name: 'Accountant / Cashier',
     description: 'Invoicing and payments',
   },
   {
     key: UserRole.HR_ADMIN,
-    name: 'HR Admin',
+    name: 'HR',
     description: 'Employees and HR',
+  },
+  {
+    key: UserRole.TECHNICIAN,
+    name: 'Technician',
+    description: 'Workshop technician — job board and assigned repair orders',
+  },
+  {
+    key: UserRole.QC_TESTER,
+    name: 'QC Tester',
+    description: 'Quality control — inspections and delivery readiness',
   },
 ];
 
@@ -144,7 +174,7 @@ export class RolesService {
       include: { _count: { select: { users: true } } },
       orderBy: [{ isSystem: 'desc' }, { name: 'asc' }],
     });
-    // Branch admin: hide Super Admin system role from assignment lists
+    // Workshop admin: hide Super Admin system role from assignment lists
     const filtered =
       actor.role === UserRole.SUPER_ADMIN
         ? rows
@@ -172,7 +202,7 @@ export class RolesService {
       actor.role !== UserRole.SUPER_ADMIN &&
       actor.role !== UserRole.GARAGE_OWNER
     ) {
-      throw new ForbiddenException('Only Super Admin or Branch Admin can manage roles');
+      throw new ForbiddenException('Only Super Admin or Workshop Admin can manage roles');
     }
   }
 
@@ -191,7 +221,7 @@ export class RolesService {
     if (!cleaned.length) {
       throw new BadRequestException('Select at least one permission');
     }
-    // Branch admin cannot grant platform-level permissions
+    // Workshop admin cannot grant platform-level permissions
     if (actor.role !== UserRole.SUPER_ADMIN) {
       const blocked = new Set([
         'platform:admin',
@@ -283,6 +313,46 @@ export class RolesService {
     const row = await this.prisma.role.update({
       where: { id },
       data,
+      include: { _count: { select: { users: true } } },
+    });
+    return mapRole(row);
+  }
+
+  async duplicate(actor: RequestUser, id: string) {
+    this.assertCanManage(actor);
+    const existing = await this.prisma.role.findFirst({
+      where: { id, tenantId: actor.tenantId },
+    });
+    if (!existing) throw new NotFoundException('Role not found');
+    if (
+      actor.role !== UserRole.SUPER_ADMIN &&
+      existing.key === UserRole.SUPER_ADMIN
+    ) {
+      throw new ForbiddenException('Cannot duplicate this role');
+    }
+
+    let name = `${existing.name} (copy)`;
+    let n = 2;
+    while (
+      await this.prisma.role.findFirst({
+        where: { tenantId: actor.tenantId, name },
+      })
+    ) {
+      name = `${existing.name} (copy ${n})`;
+      n += 1;
+    }
+
+    const permissions = this.sanitizePermissions(actor, existing.permissions);
+    const row = await this.prisma.role.create({
+      data: {
+        tenantId: actor.tenantId,
+        name,
+        description: existing.description,
+        key: '',
+        permissions,
+        isSystem: false,
+        isActive: true,
+      },
       include: { _count: { select: { users: true } } },
     });
     return mapRole(row);

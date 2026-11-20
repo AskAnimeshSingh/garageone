@@ -21,8 +21,8 @@ SSH (working): host alias `hostinger-vps-new-Xcrino` (user `root`, key `~/.ssh/i
 
 Logins restored from the local dump (try `password`; reset if needed):
 
-- `admin@garageone.com` — Branch Admin (`GARAGE_OWNER`)
-- `superadmin@gmail.com` — System Super Admin
+- `superadmin@gmail.com` / `owner@garageone.com` — Owner (`SUPER_ADMIN`, multi-workshop)
+- `admin@garageone.com` — Workshop in-charge (`GARAGE_OWNER`, assigned branch only)
 - `advisor@garageone.com`, `parts@garageone.com`, `controller@garageone.com`
 
 **Change these passwords after go-live.**

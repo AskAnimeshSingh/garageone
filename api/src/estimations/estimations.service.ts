@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { BranchIdFilter } from '../common/workshop-scope';
 import {
   EstimationStatus,
   JobCardStatus,
@@ -21,25 +22,25 @@ const include = { laborLines: true, partLines: true } as const;
 export class EstimationsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(branchId: string) {
+  async list(branchId: BranchIdFilter) {
     const rows = await this.prisma.estimation.findMany({
-      where: { branchId },
+      where: { branchId, status: { not: EstimationStatus.DENIED } },
       include,
       orderBy: { createdAt: 'desc' },
     });
     return rows.map(mapEstimation);
   }
 
-  async get(branchId: string, id: string) {
+  async get(branchId: BranchIdFilter, id: string) {
     const row = await this.prisma.estimation.findFirst({
-      where: { id, branchId },
+      where: { id, branchId, status: { not: EstimationStatus.DENIED } },
       include,
     });
     if (!row) throw new NotFoundException('Estimation not found');
     return mapEstimation(row);
   }
 
-  async update(branchId: string, id: string, dto: UpdateEstimationDto) {
+  async update(branchId: BranchIdFilter, id: string, dto: UpdateEstimationDto) {
     const existing = await this.prisma.estimation.findFirst({
       where: { id, branchId },
       include,
@@ -149,14 +150,17 @@ export class EstimationsService {
     return mapEstimation(row);
   }
 
-  async approve(branchId: string, id: string, creator: RequestUser) {
+  async approve(branchId: BranchIdFilter, id: string, creator: RequestUser) {
     const est = await this.prisma.estimation.findFirst({
       where: { id, branchId },
       include,
     });
     if (!est) throw new NotFoundException('Estimation not found');
 
-    const roCount = await this.prisma.repairOrder.count({ where: { branchId } });
+    const writeBranch = est.branchId;
+    const roCount = await this.prisma.repairOrder.count({
+      where: { branchId: writeBranch },
+    });
     const roNumber = `RO-2026-${String(880 + roCount + 1).padStart(4, '0')}`;
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -167,7 +171,7 @@ export class EstimationsService {
       });
       const ro = await tx.repairOrder.create({
         data: {
-          branchId,
+          branchId: writeBranch,
           roNumber,
           customerId: est.customerId,
           vehicleId: est.vehicleId,
@@ -213,7 +217,7 @@ export class EstimationsService {
     };
   }
 
-  async deny(branchId: string, id: string) {
+  async deny(branchId: BranchIdFilter, id: string) {
     const est = await this.prisma.estimation.findFirst({
       where: { id, branchId },
       include,
@@ -225,5 +229,17 @@ export class EstimationsService {
       include,
     });
     return mapEstimation(updated);
+  }
+
+  async remove(branchId: BranchIdFilter, id: string) {
+    const est = await this.prisma.estimation.findFirst({
+      where: { id, branchId, status: { not: EstimationStatus.DENIED } },
+      include,
+    });
+    if (!est) throw new NotFoundException('Estimation not found');
+    if (est.status === EstimationStatus.APPROVED) {
+      throw new BadRequestException('Approved estimations cannot be deleted');
+    }
+    return this.deny(branchId, id);
   }
 }

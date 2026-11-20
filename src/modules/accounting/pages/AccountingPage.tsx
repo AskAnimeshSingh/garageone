@@ -23,6 +23,7 @@ import { formatCurrency, formatDate } from '@/shared/utils/format'
 import { Textarea } from '@/shared/components/ui/Textarea'
 import { INVOICE_TYPE_OPTIONS, PAYMENT_METHOD_OPTIONS } from '@/shared/data/formOptions'
 import { getApiErrorMessage } from '@/shared/api/http'
+import { useWorkshopScope } from '@/shared/hooks/useWorkshopScope'
 import { MediaAttachments } from '@/shared/components/media/MediaAttachments'
 import type { Invoice } from '@/shared/types/admin'
 import { cn } from '@/shared/utils/cn'
@@ -43,6 +44,7 @@ function emailTone(status?: string) {
 
 export function AccountingPage() {
   const qc = useQueryClient()
+  const workshopScope = useWorkshopScope()
   const [error, setError] = useState('')
   const [msg, setMsg] = useState('')
   const [payInvoiceId, setPayInvoiceId] = useState<string | null>(null)
@@ -51,23 +53,23 @@ export function AccountingPage() {
   const [q, setQ] = useState('')
 
   const { data: summary } = useQuery({
-    queryKey: ['accounting-summary'],
+    queryKey: ['accounting-summary', workshopScope],
     queryFn: getAccountingSummary,
   })
   const { data: invoices = [], isLoading } = useQuery({
-    queryKey: ['invoices'],
+    queryKey: ['invoices', workshopScope],
     queryFn: listInvoices,
   })
   const { data: customers = [] } = useQuery({
-    queryKey: ['customers', ''],
+    queryKey: ['customers', '', workshopScope],
     queryFn: () => listCustomers(''),
   })
   const { data: repairOrders = [] } = useQuery({
-    queryKey: ['repair-orders'],
+    queryKey: ['repair-orders', workshopScope],
     queryFn: () => listRepairOrders(''),
   })
   const detailQuery = useQuery({
-    queryKey: ['invoice', viewId],
+    queryKey: ['invoice', viewId, workshopScope],
     queryFn: () => getInvoice(viewId!),
     enabled: Boolean(viewId),
   })
@@ -195,7 +197,7 @@ export function AccountingPage() {
   )
 
   return (
-    <div>
+    <div className="min-w-0 overflow-x-hidden">
       <PageHeader
         title="Invoicing"
         subtitle="Generate service invoices, email customers, and track payments."
@@ -254,7 +256,7 @@ export function AccountingPage() {
         </Card>
       )}
 
-      <div className="mb-6 grid gap-6 xl:grid-cols-[340px_1fr]">
+      <div className="mb-6 grid min-w-0 gap-6 xl:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
         <Card title="Create invoice">
           <form
             className="space-y-3"
@@ -326,7 +328,7 @@ export function AccountingPage() {
             />
           </div>
 
-          <div className="overflow-hidden rounded-lg border border-steel-200 bg-white">
+          <div className="min-w-0 overflow-x-auto rounded-lg border border-steel-200 bg-white">
             <table className="min-w-full text-left text-sm">
               <thead className="bg-steel-50 text-xs tracking-wide text-steel-500 uppercase">
                 <tr>

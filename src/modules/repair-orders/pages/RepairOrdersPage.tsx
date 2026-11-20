@@ -1,8 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Eye, Plus } from 'lucide-react'
-import { listRepairOrders } from '@/shared/api/workshopApi'
+import { Eye, Plus, Trash2 } from 'lucide-react'
+import { deleteRepairOrder, listRepairOrders } from '@/shared/api/workshopApi'
 import { useCustomerVehicleMaps } from '@/shared/hooks/useCustomerVehicleMaps'
+import { useWorkshopScope } from '@/shared/hooks/useWorkshopScope'
+import { usePermissions } from '@/shared/hooks/usePermissions'
 import { PageHeader } from '@/shared/components/ui/PageHeader'
 import { Button } from '@/shared/components/ui/Button'
 import { Input } from '@/shared/components/ui/Input'
@@ -14,10 +16,18 @@ import { useState } from 'react'
 
 export function RepairOrdersPage() {
   const navigate = useNavigate()
+  const workshopScope = useWorkshopScope()
+  const { can } = usePermissions()
+  const canWrite = can('repair_orders:write')
+  const qc = useQueryClient()
+  const remove = useMutation({
+    mutationFn: deleteRepairOrder,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['repair-orders'] }),
+  })
   const [params] = useSearchParams()
   const [q, setQ] = useState(params.get('q') ?? '')
   const { data: rows = [], isLoading } = useQuery({
-    queryKey: ['repair-orders', q],
+    queryKey: ['repair-orders', q, workshopScope],
     queryFn: () => listRepairOrders(q),
   })
   const { getCustomer, getVehicle } = useCustomerVehicleMaps()
@@ -28,12 +38,14 @@ export function RepairOrdersPage() {
         title="Repair Orders"
         subtitle="Search by RO, chassis, plate, customer name or mobile. Track status from Not Started → Delivered."
         actions={
-          <Link to="/repair-orders/new">
-            <Button>
-              <Plus className="h-4 w-4" />
-              New repair order
-            </Button>
-          </Link>
+          canWrite ? (
+            <Link to="/repair-orders/new">
+              <Button>
+                <Plus className="h-4 w-4" />
+                New repair order
+              </Button>
+            </Link>
+          ) : undefined
         }
       />
 
@@ -127,6 +139,20 @@ export function RepairOrdersPage() {
                         View
                       </Button>
                     </Link>
+                    {canWrite && ro.status !== 'delivered' && (
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        disabled={remove.isPending}
+                        onClick={() => {
+                          if (confirm(`Delete repair order ${ro.roNumber}?`)) {
+                            remove.mutate(ro.id)
+                          }
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
                   </td>
                 </tr>
               )

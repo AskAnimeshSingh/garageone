@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import type { BranchIdFilter } from '../common/workshop-scope';
 import { InspectionLevel } from '@prisma/client';
 import { enumFromApi } from '../common/enum.util';
+import { notDeleted } from '../common/soft-delete.util';
 import { mapInspection } from '../common/workshop.mapper';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateInspectionDto } from './dto/create-inspection.dto';
@@ -12,18 +14,18 @@ const include = { items: true } as const;
 export class InspectionsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async get(branchId: string, id: string) {
+  async get(branchId: BranchIdFilter, id: string) {
     const row = await this.prisma.inspectionReport.findFirst({
-      where: { id, branchId },
+      where: { id, branchId, ...notDeleted },
       include,
     });
     if (!row) throw new NotFoundException('Inspection not found');
     return mapInspection(row);
   }
 
-  async update(branchId: string, id: string, dto: UpdateInspectionDto) {
+  async update(branchId: BranchIdFilter, id: string, dto: UpdateInspectionDto) {
     const existing = await this.prisma.inspectionReport.findFirst({
-      where: { id, branchId },
+      where: { id, branchId, ...notDeleted },
     });
     if (!existing) throw new NotFoundException('Inspection not found');
 
@@ -65,13 +67,26 @@ export class InspectionsService {
     return mapInspection(row);
   }
 
-  async list(branchId: string) {
+  async list(branchId: BranchIdFilter) {
     const rows = await this.prisma.inspectionReport.findMany({
-      where: { branchId },
+      where: { branchId, ...notDeleted },
       include,
       orderBy: { createdAt: 'desc' },
     });
     return rows.map(mapInspection);
+  }
+
+  async remove(branchId: BranchIdFilter, id: string) {
+    const existing = await this.prisma.inspectionReport.findFirst({
+      where: { id, branchId, ...notDeleted },
+    });
+    if (!existing) throw new NotFoundException('Inspection not found');
+    const row = await this.prisma.inspectionReport.update({
+      where: { id },
+      data: { deletedAt: new Date() },
+      include,
+    });
+    return mapInspection(row);
   }
 
   async create(branchId: string, dto: CreateInspectionDto) {

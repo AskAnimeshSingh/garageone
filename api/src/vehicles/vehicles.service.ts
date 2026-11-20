@@ -4,7 +4,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { BranchIdFilter } from '../common/workshop-scope';
 import { PrismaService } from '../prisma/prisma.service';
+import { notDeleted } from '../common/soft-delete.util';
 import { mapVehicle } from '../common/workshop.mapper';
 import { CreateVehicleDto } from './dto/create-vehicle.dto';
 import { UpdateVehicleDto } from './dto/update-vehicle.dto';
@@ -13,19 +15,31 @@ import { UpdateVehicleDto } from './dto/update-vehicle.dto';
 export class VehiclesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(branchId: string, customerId?: string) {
+  async list(branchId: BranchIdFilter, customerId?: string) {
     const rows = await this.prisma.vehicle.findMany({
-      where: { branchId, ...(customerId ? { customerId } : {}) },
+      where: { branchId, ...notDeleted, ...(customerId ? { customerId } : {}) },
       orderBy: { createdAt: 'desc' },
     });
     return rows.map(mapVehicle);
   }
 
-  async get(branchId: string, id: string) {
+  async get(branchId: BranchIdFilter, id: string) {
     const row = await this.prisma.vehicle.findFirst({
-      where: { id, branchId },
+      where: { id, branchId, ...notDeleted },
     });
     if (!row) throw new NotFoundException('Vehicle not found');
+    return mapVehicle(row);
+  }
+
+  async remove(branchId: BranchIdFilter, id: string) {
+    const existing = await this.prisma.vehicle.findFirst({
+      where: { id, branchId, ...notDeleted },
+    });
+    if (!existing) throw new NotFoundException('Vehicle not found');
+    const row = await this.prisma.vehicle.update({
+      where: { id },
+      data: { deletedAt: new Date() },
+    });
     return mapVehicle(row);
   }
 
@@ -74,7 +88,7 @@ export class VehiclesService {
     return mapVehicle(row);
   }
 
-  async update(branchId: string, id: string, dto: UpdateVehicleDto) {
+  async update(branchId: BranchIdFilter, id: string, dto: UpdateVehicleDto) {
     await this.get(branchId, id);
     if (dto.chassis !== undefined && dto.chassis.length !== 17) {
       throw new BadRequestException(

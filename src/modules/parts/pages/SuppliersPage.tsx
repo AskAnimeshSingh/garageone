@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { Pencil } from 'lucide-react'
-import { createSupplier, listSuppliers, updateSupplier } from '@/shared/api/adminApi'
+import {
+  createSupplier,
+  deleteSupplier,
+  listSuppliers,
+  updateSupplier,
+} from '@/shared/api/adminApi'
 import { usePermissions } from '@/shared/hooks/usePermissions'
 import { PageHeader } from '@/shared/components/ui/PageHeader'
 import { Card } from '@/shared/components/ui/Card'
@@ -74,6 +79,15 @@ export function SuppliersPage() {
       form.reset(emptyForm)
       setEditingId(null)
       setError('')
+    },
+    onError: (e) => setError(getApiErrorMessage(e)),
+  })
+
+  const remove = useMutation({
+    mutationFn: deleteSupplier,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['suppliers'] })
+      if (editingId) cancelForm()
     },
     onError: (e) => setError(getApiErrorMessage(e)),
   })
@@ -155,6 +169,16 @@ export function SuppliersPage() {
                       >
                         <Pencil className="h-3.5 w-3.5" />
                         {editingId === s.id ? 'Cancel' : 'Edit'}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        disabled={remove.isPending}
+                        onClick={() => {
+                          if (confirm(`Delete supplier ${s.name}?`)) remove.mutate(s.id)
+                        }}
+                      >
+                        Delete
                       </Button>
                     </td>
                   )}

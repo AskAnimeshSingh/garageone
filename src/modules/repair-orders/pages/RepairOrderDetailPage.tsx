@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
+  deleteRepairOrder,
   getRepairOrder,
   issueGatePass,
   listTechnicians,
@@ -83,6 +84,14 @@ export function RepairOrderDetailPage() {
     qc.invalidateQueries({ queryKey: ['parts'] })
     qc.invalidateQueries({ queryKey: ['reports', 'operations'] })
   }
+
+  const removeRo = useMutation({
+    mutationFn: () => deleteRepairOrder(id),
+    onSuccess: () => {
+      invalidate()
+      navigate('/repair-orders')
+    },
+  })
 
   const statusMutation = useMutation({
     mutationFn: (status: JobCardStatus) => updateJobStatus(id, status),
@@ -555,6 +564,20 @@ export function RepairOrderDetailPage() {
           )}
         </Card>
       </div>
+
+      {can('repair_orders:write') && ro.status !== 'delivered' && (
+        <div className="mt-8">
+          <Button
+            variant="danger"
+            disabled={removeRo.isPending}
+            onClick={() => {
+              if (confirm(`Delete repair order ${ro.roNumber}?`)) removeRo.mutate()
+            }}
+          >
+            Delete repair order
+          </Button>
+        </div>
+      )}
 
       {gatePass && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-steel-950/50 p-4 print:relative print:inset-auto print:bg-white print:p-0">
