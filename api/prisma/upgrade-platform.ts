@@ -258,7 +258,7 @@ async function main() {
       });
       const branch = await prisma.branch.findFirst({
         where: { tenantId: sellerLeftTenantId },
-        orderBy: { createdAt: 'asc' },
+        orderBy: { name: 'asc' },
       });
       if (ownerRole && branch) {
         const email = 'owner@garageone.com';
