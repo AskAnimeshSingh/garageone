@@ -114,8 +114,6 @@ async function main() {
   const superadmin = await prisma.user.findUnique({
     where: { email: 'superadmin@gmail.com' },
   });
-  const sellerLeftTenantId =
-    superadmin && superadmin.tenantId !== platform.id ? superadmin.tenantId : null;
   const sellerPasswordHash = superadmin?.passwordHash;
   if (superadmin) {
     await prisma.user.update({
@@ -246,42 +244,50 @@ async function main() {
   console.log(`Backfilled ${workshopTenants.length} workshop owner tenant(s).`);
   console.log('Refreshed system role permissions.');
 
-  // 7. The seller account used to be the GarageOne workshop owner.
-  //    After it moves to the platform tenant, that workshop still needs an owner.
-  if (sellerLeftTenantId && sellerPasswordHash) {
-    const stillHasOwner = await prisma.user.findFirst({
-      where: { tenantId: sellerLeftTenantId, role: UserRole.SUPER_ADMIN, isActive: true },
-    });
-    if (!stillHasOwner) {
+  // 7. Any workshop that has no owner gets one. This covers the seller account
+  //    moving to the platform tenant, including a retry after that move already happened.
+  const seller = await prisma.user.findUnique({
+    where: { email: 'superadmin@gmail.com' },
+  });
+  const ownerPasswordHash = sellerPasswordHash || seller?.passwordHash;
+  if (ownerPasswordHash) {
+    const workshops = await prisma.tenant.findMany({ where: { isPlatform: false } });
+    for (const workshop of workshops) {
+      const stillHasOwner = await prisma.user.findFirst({
+        where: { tenantId: workshop.id, role: UserRole.SUPER_ADMIN, isActive: true },
+      });
+      if (stillHasOwner) continue;
       const ownerRole = await prisma.role.findFirst({
-        where: { tenantId: sellerLeftTenantId, key: UserRole.SUPER_ADMIN },
+        where: { tenantId: workshop.id, key: UserRole.SUPER_ADMIN },
       });
       const branch = await prisma.branch.findFirst({
-        where: { tenantId: sellerLeftTenantId },
+        where: { tenantId: workshop.id },
         orderBy: { name: 'asc' },
       });
-      if (ownerRole && branch) {
-        const email = 'owner@garageone.com';
-        const existing = await prisma.user.findUnique({ where: { email } });
-        if (!existing) {
-          await prisma.user.create({
-            data: {
-              email,
-              passwordHash: sellerPasswordHash,
-              name: 'GarageOne Owner',
-              role: UserRole.SUPER_ADMIN,
-              roleId: ownerRole.id,
-              tenantId: sellerLeftTenantId,
-              branchId: branch.id,
-            },
-          });
-          console.log('Created owner@garageone.com on the workshop the seller left');
-        }
-        await prisma.tenant.update({
-          where: { id: sellerLeftTenantId },
-          data: { ownerEmail: email, ownerName: 'GarageOne Owner' },
+      if (!ownerRole || !branch) continue;
+      const email = 'owner@garageone.com';
+      const existing = await prisma.user.findUnique({ where: { email } });
+      if (!existing) {
+        await prisma.user.create({
+          data: {
+            email,
+            passwordHash: ownerPasswordHash,
+            name: workshop.ownerName || 'GarageOne Owner',
+            role: UserRole.SUPER_ADMIN,
+            roleId: ownerRole.id,
+            tenantId: workshop.id,
+            branchId: branch.id,
+          },
         });
+        console.log(`Created ${email} as Workshop Owner for ${workshop.name}`);
       }
+      await prisma.tenant.update({
+        where: { id: workshop.id },
+        data: {
+          ownerEmail: email,
+          ownerName: workshop.ownerName || 'GarageOne Owner',
+        },
+      });
     }
   }
 
