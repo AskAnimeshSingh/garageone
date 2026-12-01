@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -44,6 +45,20 @@ export class VehiclesService {
   }
 
   async create(branchId: string, dto: CreateVehicleDto) {
+    const branch = await this.prisma.branch.findUnique({
+      where: { id: branchId },
+      select: { tenantId: true, tenant: { select: { maxVehicles: true, isPlatform: true } } },
+    });
+    if (branch && !branch.tenant.isPlatform) {
+      const count = await this.prisma.vehicle.count({
+        where: { deletedAt: null, branch: { tenantId: branch.tenantId } },
+      });
+      if (count >= branch.tenant.maxVehicles) {
+        throw new ForbiddenException(
+          `Vehicle limit reached for this plan (${branch.tenant.maxVehicles}). Contact GarageOne to upgrade.`,
+        );
+      }
+    }
     if (dto.chassis.length !== 17) {
       throw new BadRequestException(
         'Chassis / VIN must be exactly 17 characters',

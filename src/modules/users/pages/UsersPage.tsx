@@ -138,13 +138,20 @@ export function UsersPage() {
 
   const assignableRoles = useMemo(() => {
     if (isSuperAdmin) {
-      return roles.filter((r) => r.key === 'GARAGE_OWNER')
+      // Workshop Owner: create in-charges + all operational staff roles.
+      return roles.filter(
+        (r) =>
+          r.key !== 'SUPER_ADMIN' &&
+          r.key !== 'PLATFORM_ADMIN' &&
+          r.isActive,
+      )
     }
-    // Workshop admin: system staff roles + custom (not Super Admin / Workshop Admin)
+    // Workshop in-charge: staff roles + custom (not Owner / in-charge).
     return roles.filter(
       (r) =>
         r.key !== 'SUPER_ADMIN' &&
         r.key !== 'GARAGE_OWNER' &&
+        r.key !== 'PLATFORM_ADMIN' &&
         r.isActive,
     )
   }, [roles, isSuperAdmin])
@@ -154,7 +161,7 @@ export function UsersPage() {
   const { data: branches = [] } = useQuery({
     queryKey: ['platform', 'branches'],
     queryFn: listBranches,
-    enabled: isSuperAdmin && can('platform:admin'),
+    enabled: isSuperAdmin,
   })
 
   const form = useForm<CreateForm>({

@@ -18,10 +18,13 @@ SSH (working): host alias `hostinger-vps-new-Xcrino` (user `root`, key `~/.ssh/i
 | Database | PostgreSQL DB `garageone` (port **5433**), restored from local dump (5 users) |
 | Nginx | `/etc/nginx/sites-available/garageone` → `garageone.xcrino.cloud` |
 | Env | `api/.env` and root `.env` (not in git) |
+| Super Panel | `https://garageone.xcrino.cloud/platform` (Platform Admin only) |
+| Workshop Panel | `https://garageone.xcrino.cloud/` (Owners + staff) |
 
 Logins restored from the local dump (try `password`; reset if needed):
 
-- `superadmin@gmail.com` / `owner@garageone.com` — Owner (`SUPER_ADMIN`, multi-workshop)
+- `superadmin@gmail.com` — Platform Admin (`PLATFORM_ADMIN`, Super Panel at `/platform`)
+- `owner@garageone.com` — Workshop Owner (`SUPER_ADMIN`, multi-workshop Workshop Panel)
 - `admin@garageone.com` — Workshop in-charge (`GARAGE_OWNER`, assigned branch only)
 - `advisor@garageone.com`, `parts@garageone.com`, `controller@garageone.com`
 
@@ -101,6 +104,7 @@ cd /var/www/garageone/api
 npm ci || npm install
 npx prisma generate
 npx prisma db push   # or: npx prisma migrate deploy
+npm run upgrade:platform   # two-portal owner/subscription backfill (idempotent)
 npm run build
 pm2 restart garageone-api
 
@@ -173,6 +177,7 @@ After changing `VITE_API_URL`, always `npm run build` in the project root.
 - Enabled: `/etc/nginx/sites-enabled/garageone`
 - Static UI: `/var/www/garageone/dist`
 - API proxy: `/api/*` → `http://127.0.0.1:3050/*`
+- Whitelabel logos are stored under `api/uploads/_system/<tenantId>/` — keep this directory on the server and include it in backups
 
 Reload:
 

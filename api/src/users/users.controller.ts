@@ -28,13 +28,18 @@ export class UsersController {
   @RequirePermissions('users:write')
   roles() {
     return [
-      'SUPER_ADMIN',
       'GARAGE_OWNER',
       'SERVICE_ADVISOR',
       'CONTROLLER',
+      'RECEPTIONIST',
+      'CRM_EXECUTIVE',
       'PARTS_MANAGER',
+      'PARTS_ADVISOR',
+      'PARTS_COUNTER',
       'ACCOUNTANT',
       'HR_ADMIN',
+      'TECHNICIAN',
+      'QC_TESTER',
     ];
   }
 

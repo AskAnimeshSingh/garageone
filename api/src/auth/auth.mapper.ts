@@ -1,12 +1,21 @@
-import type { Role, User, UserRoleAssignment } from '@prisma/client';
+import { UserRole, type Role, type User, type UserRoleAssignment } from '@prisma/client';
 import { enumToApi } from '../common/enum.util';
 import { resolvePermissionsUnion } from '../common/rbac/permissions';
+import { subscriptionState } from '../common/tenant-access';
 import { canSwitchWorkshops } from '../common/workshop-scope';
 import type { AuthUserResponse, AuthWorkshop } from './auth.types';
 
 type UserWithRelations = User & {
-  branch: { id: string; name: string };
-  tenant: { id: string; name: string };
+  branch: { id: string; name: string; isActive?: boolean };
+  tenant: {
+    id: string;
+    name: string;
+    status: string;
+    planCode: string;
+    isPlatform: boolean;
+    subscriptionEndsAt: Date | null;
+    suspendedReason: string;
+  };
   roleDefinition?: Role | null;
   roleAssignments?: Array<UserRoleAssignment & { role: Role }>;
 };
@@ -14,6 +23,7 @@ type UserWithRelations = User & {
 export function mapAuthUser(
   user: UserWithRelations,
   workshops: AuthWorkshop[] = [],
+  planFeatures: string[] = [],
 ): AuthUserResponse {
   const assignments = user.roleAssignments ?? [];
   const extraRoles = assignments.map((a) => ({
@@ -37,7 +47,9 @@ export function mapAuthUser(
         .filter((k): k is string => Boolean(k)),
     ),
   ];
-  const canSwitch = canSwitchWorkshops(user.role);
+  const isPlatformAdmin =
+    user.role === UserRole.PLATFORM_ADMIN || user.tenant.isPlatform;
+  const canSwitch = !isPlatformAdmin && canSwitchWorkshops(user.role);
   const list =
     workshops.length > 0
       ? workshops
@@ -65,6 +77,19 @@ export function mapAuthUser(
     roleIds,
     assignedRoleKeys,
     canSwitchWorkshops: canSwitch,
-    workshops: canSwitch ? list : list.filter((w) => w.id === user.branchId),
+    workshops: isPlatformAdmin
+      ? []
+      : canSwitch
+        ? list
+        : list.filter((w) => w.id === user.branchId),
+    portal: isPlatformAdmin ? 'platform' : 'workshop',
+    isPlatformAdmin,
+    tenantStatus: user.tenant.status,
+    subscriptionState: subscriptionState(user.tenant),
+    subscriptionEndsAt: user.tenant.subscriptionEndsAt
+      ? user.tenant.subscriptionEndsAt.toISOString()
+      : null,
+    planCode: user.tenant.planCode,
+    planFeatures,
   };
 }

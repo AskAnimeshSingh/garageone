@@ -1,72 +1,757 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
+import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'crypto';
 import { isoDate } from '../common/enum.util';
+import { subscriptionState } from '../common/tenant-access';
 import { PrismaService } from '../prisma/prisma.service';
 import type { RequestUser } from '../auth/auth.types';
+import { RolesService } from '../roles/roles.service';
+
+type SubscriptionAction = 'renew' | 'upgrade' | 'downgrade' | 'suspend' | 'reactivate';
+
+/** Date-only inputs (YYYY-MM-DD) stay valid through the chosen calendar day. */
+function subscriptionEndDate(value: string): Date {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return new Date(`${value}T23:59:59.999Z`);
+  }
+  return new Date(value);
+}
 
 @Injectable()
 export class PlatformService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly roles: RolesService,
+  ) {}
 
-  async overview(user: RequestUser) {
-    const tenant = await this.prisma.tenant.findUniqueOrThrow({
-      where: { id: user.tenantId },
+  /** Commercial Super Panel dashboard — no garage operational KPIs. */
+  async commercialOverview() {
+    const [owners, plans, workshopCount, activeWorkshopCount] =
+      await Promise.all([
+        this.prisma.tenant.findMany({
+          where: { isPlatform: false },
+          select: {
+            id: true,
+            name: true,
+            companyName: true,
+            ownerName: true,
+            ownerEmail: true,
+            status: true,
+            planCode: true,
+            isPlatform: true,
+            suspendedReason: true,
+            subscriptionEndsAt: true,
+            createdAt: true,
+            _count: { select: { branches: true, users: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+        }),
+        this.prisma.subscriptionPlan.findMany({ orderBy: { priceMonthly: 'asc' } }),
+        this.prisma.branch.count({ where: { tenant: { isPlatform: false } } }),
+        this.prisma.branch.count({
+          where: { isActive: true, tenant: { isPlatform: false } },
+        }),
+      ]);
+
+    const now = Date.now();
+    const thirtyDays = now + 30 * 24 * 60 * 60 * 1000;
+    const stateOf = (o: (typeof owners)[number]) => subscriptionState(o);
+
+    const planMix = plans.map((plan) => ({
+      code: plan.code,
+      name: plan.name,
+      owners: owners.filter((o) => o.planCode === plan.code).length,
+      priceMonthly: plan.priceMonthly,
+    }));
+
+    const renewals = owners.filter((o) => {
+      if (!o.subscriptionEndsAt) return false;
+      const end = o.subscriptionEndsAt.getTime();
+      return end >= now && end <= thirtyDays;
     });
-    const [
-      tenants,
-      activeTenants,
-      branches,
-      users,
-      vehicles,
-      openApprovals,
-      pendingPrivacy,
-      openSyncConflicts,
-      integrationsEnabled,
-    ] = await Promise.all([
-      this.prisma.tenant.count(),
-      this.prisma.tenant.count({ where: { status: 'active' } }),
-      this.prisma.branch.count({ where: { tenantId: user.tenantId } }),
-      this.prisma.user.count({ where: { tenantId: user.tenantId } }),
-      this.prisma.vehicle.count({
-        where: { branch: { tenantId: user.tenantId } },
-      }),
-      this.prisma.approvalRequest.count({
-        where: { tenantId: user.tenantId, status: 'pending' },
-      }),
-      this.prisma.privacyRequest.count({
-        where: { tenantId: user.tenantId, status: 'pending' },
-      }),
-      this.prisma.syncConflict.count({
-        where: { tenantId: user.tenantId, resolution: 'pending' },
-      }),
-      this.prisma.integration.count({
-        where: { tenantId: user.tenantId, enabled: true },
-      }),
-    ]);
 
     return {
-      tenants,
-      activeTenants,
-      branches,
-      users,
-      openApprovals,
-      pendingPrivacy,
-      openSyncConflicts,
-      integrationsEnabled,
-      demoMode: tenant.demoMode,
-      planCode: tenant.planCode,
-      usage: {
-        users,
-        maxUsers: tenant.maxUsers,
-        vehicles,
-        maxVehicles: tenant.maxVehicles,
-        locations: branches,
-        maxLocations: tenant.maxLocations,
+      owners: owners.length,
+      activeOwners: owners.filter((o) => stateOf(o) === 'active').length,
+      suspendedOwners: owners.filter((o) => stateOf(o) === 'suspended').length,
+      expiredOwners: owners.filter((o) => stateOf(o) === 'expired').length,
+      workshops: workshopCount,
+      activeWorkshops: activeWorkshopCount,
+      renewalsDue: renewals.length,
+      planMix,
+      recentOwners: owners.slice(0, 5).map((o) => ({
+        id: o.id,
+        name: o.companyName || o.name,
+        ownerName: o.ownerName,
+        ownerEmail: o.ownerEmail,
+        planCode: o.planCode,
+        status: o.status,
+        subscriptionState: stateOf(o),
+        subscriptionEndsAt: o.subscriptionEndsAt,
+        workshops: o._count.branches,
+        users: o._count.users,
+        createdAt: o.createdAt,
+      })),
+    };
+  }
+
+  // ----- Owners (Workshop Owner = Tenant) -----
+  async listOwners() {
+    const rows = await this.prisma.tenant.findMany({
+      where: { isPlatform: false },
+      include: {
+        _count: { select: { branches: true, users: true } },
+        subscriptionEvents: { orderBy: { createdAt: 'desc' }, take: 1 },
       },
+      orderBy: { createdAt: 'desc' },
+    });
+    return rows.map((t) => this.mapOwner(t));
+  }
+
+  async getOwner(id: string) {
+    const tenant = await this.prisma.tenant.findFirst({
+      where: { id, isPlatform: false },
+      include: {
+        branches: { orderBy: { name: 'asc' } },
+        _count: { select: { branches: true, users: true } },
+      },
+    });
+    if (!tenant) throw new NotFoundException('Owner not found');
+    return this.mapOwner(tenant);
+  }
+
+  async createOwner(input: {
+    companyName: string;
+    ownerName: string;
+    ownerEmail: string;
+    ownerPassword: string;
+    ownerPhone?: string;
+    planCode?: string;
+    currency?: string;
+    language?: string;
+    timezone?: string;
+    subscriptionEndsAt?: string;
+    notes?: string;
+  }) {
+    const email = input.ownerEmail.toLowerCase().trim();
+    if (!input.companyName?.trim()) {
+      throw new BadRequestException('Company / garage name is required');
+    }
+    if (!input.ownerName?.trim()) {
+      throw new BadRequestException('Owner name is required');
+    }
+    const exists = await this.prisma.user.findUnique({ where: { email } });
+    if (exists) throw new ConflictException('Owner email already registered');
+
+    const plan = await this.resolvePlan(input.planCode);
+    const now = new Date();
+    const endsAt = input.subscriptionEndsAt
+      ? subscriptionEndDate(input.subscriptionEndsAt)
+      : new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
+    if (Number.isNaN(endsAt.getTime())) {
+      throw new BadRequestException('Invalid subscription end date');
+    }
+
+    const tenant = await this.prisma.tenant.create({
+      data: {
+        name: input.companyName.trim(),
+        companyName: input.companyName.trim(),
+        ownerName: input.ownerName.trim(),
+        ownerEmail: email,
+        ownerPhone: input.ownerPhone?.trim() ?? '',
+        status: 'active',
+        planCode: plan?.code ?? 'starter',
+        currency: input.currency ?? 'SAR',
+        language: input.language ?? 'en',
+        timezone: input.timezone ?? 'Asia/Riyadh',
+        maxUsers: plan?.maxUsers ?? 25,
+        maxVehicles: plan?.maxVehicles ?? 500,
+        maxLocations: plan?.maxLocations ?? 3,
+        subscriptionStartedAt: now,
+        subscriptionEndsAt: endsAt,
+      },
+    });
+    const branch = await this.prisma.branch.create({
+      data: {
+        name: 'Main Workshop',
+        tenantId: tenant.id,
+        code: 'MAIN',
+        city: '',
+      },
+    });
+    await this.prisma.tenantSettings.create({ data: { tenantId: tenant.id } });
+    await this.prisma.systemConfig.create({
+      data: { tenantId: tenant.id, appName: input.companyName.trim() },
+    });
+    await this.roles.ensureSystemRoles(tenant.id);
+    const ownerRole = await this.prisma.role.findFirst({
+      where: { tenantId: tenant.id, key: UserRole.SUPER_ADMIN },
+    });
+    const passwordHash = await bcrypt.hash(input.ownerPassword, 10);
+    await this.prisma.user.create({
+      data: {
+        email,
+        name: input.ownerName.trim(),
+        passwordHash,
+        role: UserRole.SUPER_ADMIN,
+        roleId: ownerRole?.id,
+        tenantId: tenant.id,
+        branchId: branch.id,
+      },
+    });
+    await this.prisma.subscriptionEvent.create({
+      data: {
+        tenantId: tenant.id,
+        action: 'created',
+        planCode: tenant.planCode,
+        startsAt: now,
+        endsAt,
+        note: input.notes ?? 'Owner onboarded from Super Panel',
+      },
+    });
+    await this.ensureDefaults(tenant.id, branch.id);
+    return this.getOwner(tenant.id);
+  }
+
+  async updateOwner(
+    id: string,
+    data: {
+      companyName?: string;
+      ownerName?: string;
+      ownerEmail?: string;
+      ownerPhone?: string;
+      status?: string;
+      planCode?: string;
+      subscriptionEndsAt?: string | null;
+      subscriptionStartedAt?: string | null;
+      suspendedReason?: string;
+      currency?: string;
+      language?: string;
+      timezone?: string;
+      maxUsers?: number;
+      maxVehicles?: number;
+      maxLocations?: number;
+    },
+  ) {
+    const existing = await this.prisma.tenant.findFirst({
+      where: { id, isPlatform: false },
+    });
+    if (!existing) throw new NotFoundException('Owner not found');
+
+    let planLimits: {
+      planCode?: string;
+      maxUsers?: number;
+      maxVehicles?: number;
+      maxLocations?: number;
+    } = {};
+    if (data.planCode && data.planCode !== existing.planCode) {
+      const plan = await this.resolvePlan(data.planCode);
+      if (!plan) throw new BadRequestException('Plan not found');
+      await this.assertPlanFitsUsage(id, plan);
+      planLimits = {
+        planCode: plan.code,
+        maxUsers: plan.maxUsers,
+        maxVehicles: plan.maxVehicles,
+        maxLocations: plan.maxLocations,
+      };
+    }
+
+    if (data.ownerEmail && data.ownerEmail.toLowerCase().trim() !== existing.ownerEmail) {
+      const email = data.ownerEmail.toLowerCase().trim();
+      const taken = await this.prisma.user.findFirst({
+        where: { email, NOT: { tenantId: id } },
+      });
+      if (taken) throw new ConflictException('Owner email already registered');
+    }
+
+    await this.prisma.tenant.update({
+        where: { id },
+        data: {
+          ...(data.companyName !== undefined
+            ? {
+                name: data.companyName.trim(),
+                companyName: data.companyName.trim(),
+              }
+            : {}),
+          ...(data.ownerName !== undefined ? { ownerName: data.ownerName.trim() } : {}),
+          ...(data.ownerEmail !== undefined
+            ? { ownerEmail: data.ownerEmail.toLowerCase().trim() }
+            : {}),
+          ...(data.ownerPhone !== undefined ? { ownerPhone: data.ownerPhone } : {}),
+          ...(data.status !== undefined
+            ? {
+                status: data.status,
+                ...(data.status === 'active' ? { suspendedReason: '' } : {}),
+              }
+            : {}),
+          ...(data.suspendedReason !== undefined
+            ? { suspendedReason: data.suspendedReason }
+            : {}),
+          ...(data.subscriptionEndsAt !== undefined
+            ? {
+                subscriptionEndsAt: data.subscriptionEndsAt
+                  ? subscriptionEndDate(data.subscriptionEndsAt)
+                  : null,
+              }
+            : {}),
+          ...(data.subscriptionStartedAt !== undefined
+            ? {
+                subscriptionStartedAt: data.subscriptionStartedAt
+                  ? new Date(data.subscriptionStartedAt)
+                  : null,
+              }
+            : {}),
+          ...(data.currency !== undefined ? { currency: data.currency } : {}),
+          ...(data.language !== undefined ? { language: data.language } : {}),
+          ...(data.timezone !== undefined ? { timezone: data.timezone } : {}),
+          ...planLimits,
+          ...(data.maxUsers !== undefined ? { maxUsers: data.maxUsers } : {}),
+          ...(data.maxVehicles !== undefined ? { maxVehicles: data.maxVehicles } : {}),
+          ...(data.maxLocations !== undefined
+            ? { maxLocations: data.maxLocations }
+            : {}),
+        },
+      });
+
+    // Keep the Owner login account in sync with the commercial contact.
+    if (data.ownerEmail !== undefined) {
+      const ownerEmail = data.ownerEmail.toLowerCase().trim();
+      if (ownerEmail) {
+        await this.prisma.user.updateMany({
+          where: { tenantId: id, role: UserRole.SUPER_ADMIN },
+          data: { email: ownerEmail },
+        });
+      }
+    }
+    if (data.ownerName !== undefined) {
+      await this.prisma.user.updateMany({
+        where: { tenantId: id, role: UserRole.SUPER_ADMIN },
+        data: { name: data.ownerName.trim() },
+      });
+    }
+
+    if (planLimits.planCode) {
+      await this.prisma.subscriptionEvent.create({
+        data: {
+          tenantId: id,
+          action: 'plan_changed',
+          planCode: planLimits.planCode,
+          endsAt: data.subscriptionEndsAt
+            ? subscriptionEndDate(data.subscriptionEndsAt)
+            : existing.subscriptionEndsAt,
+          note: `Plan set to ${planLimits.planCode} from owner edit`,
+        },
+      });
+    }
+
+    return this.getOwner(id);
+  }
+
+  async changeSubscription(
+    id: string,
+    action: SubscriptionAction,
+    input: {
+      planCode?: string;
+      endsAt?: string;
+      months?: number;
+      amount?: number;
+      note?: string;
+      actorId?: string;
+    } = {},
+  ) {
+    const tenant = await this.prisma.tenant.findFirst({
+      where: { id, isPlatform: false },
+    });
+    if (!tenant) throw new NotFoundException('Owner not found');
+
+    const now = new Date();
+    const currentEnd = tenant.subscriptionEndsAt ?? now;
+    let nextEnd = currentEnd;
+    let nextStatus = tenant.status;
+    let reason = tenant.suspendedReason;
+    let planCode = tenant.planCode;
+    let planLimits: {
+      maxUsers?: number;
+      maxVehicles?: number;
+      maxLocations?: number;
+    } = {};
+
+    if (action === 'renew') {
+      const base = currentEnd.getTime() > now.getTime() ? currentEnd : now;
+      const months = input.months ?? 12;
+      nextEnd = input.endsAt
+        ? subscriptionEndDate(input.endsAt)
+        : new Date(
+            base.getFullYear(),
+            base.getMonth() + months,
+            base.getDate(),
+            23,
+            59,
+            59,
+            999,
+          );
+      nextStatus = 'active';
+      reason = '';
+    } else if (action === 'upgrade' || action === 'downgrade') {
+      if (currentEnd.getTime() < now.getTime()) {
+        throw new BadRequestException(
+          'Subscription has expired — renew it before changing the plan.',
+        );
+      }
+      const plan = await this.resolvePlan(input.planCode);
+      if (!plan) throw new BadRequestException('Plan not found');
+      await this.assertPlanFitsUsage(id, plan);
+      planCode = plan.code;
+      planLimits = {
+        maxUsers: plan.maxUsers,
+        maxVehicles: plan.maxVehicles,
+        maxLocations: plan.maxLocations,
+      };
+      nextStatus = 'active';
+      reason = '';
+    } else if (action === 'suspend') {
+      nextStatus = 'suspended';
+      reason = input.note ?? 'Suspended from Super Panel';
+    } else if (action === 'reactivate') {
+      if (currentEnd.getTime() < now.getTime() && !input.endsAt) {
+        throw new BadRequestException(
+          'Subscription has expired — renew it instead of reactivating.',
+        );
+      }
+      nextStatus = 'active';
+      reason = '';
+      if (input.endsAt) nextEnd = subscriptionEndDate(input.endsAt);
+    } else {
+      throw new BadRequestException('Unsupported subscription action');
+    }
+
+    if (Number.isNaN(nextEnd.getTime())) {
+      throw new BadRequestException('Invalid subscription end date');
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.tenant.update({
+        where: { id },
+        data: {
+          status: nextStatus,
+          suspendedReason: reason,
+          planCode,
+          subscriptionEndsAt: nextEnd,
+          ...planLimits,
+        },
+      }),
+      this.prisma.subscriptionEvent.create({
+        data: {
+          tenantId: id,
+          action,
+          planCode,
+          amount: input.amount ?? 0,
+          startsAt: now,
+          endsAt: nextEnd,
+          note: input.note ?? '',
+          actorId: input.actorId,
+        },
+      }),
+    ]);
+    return this.getOwner(id);
+  }
+
+  listSubscriptionHistory(tenantId: string) {
+    return this.prisma.subscriptionEvent.findMany({
+      where: { tenantId },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+  }
+
+  // ----- Workshops across all owners -----
+  async listAllWorkshops(tenantId?: string) {
+    const rows = await this.prisma.branch.findMany({
+      where: {
+        tenant: { isPlatform: false },
+        ...(tenantId ? { tenantId } : {}),
+      },
+      include: {
+        tenant: {
+          select: {
+            id: true,
+            name: true,
+            companyName: true,
+            planCode: true,
+            status: true,
+          },
+        },
+        _count: { select: { users: true } },
+      },
+      orderBy: [{ tenantId: 'asc' }, { name: 'asc' }],
+    });
+    return rows;
+  }
+
+  async createWorkshop(
+    tenantId: string,
+    data: {
+      name: string;
+      code?: string;
+      address?: string;
+      city?: string;
+      phone?: string;
+      bayCount?: number;
+    },
+  ) {
+    const tenant = await this.prisma.tenant.findFirst({
+      where: { id: tenantId, isPlatform: false },
+    });
+    if (!tenant) throw new NotFoundException('Owner not found');
+    if (!data.name?.trim()) throw new BadRequestException('Workshop name is required');
+    const count = await this.prisma.branch.count({ where: { tenantId } });
+    if (count >= tenant.maxLocations) {
+      throw new BadRequestException(
+        `Workshop limit reached for this plan (${tenant.maxLocations}). Upgrade the owner plan first.`,
+      );
+    }
+    return this.prisma.branch.create({
+      data: {
+        tenantId,
+        name: data.name.trim(),
+        code: data.code ?? '',
+        address: data.address ?? '',
+        city: data.city ?? '',
+        phone: data.phone ?? '',
+        bayCount: data.bayCount ?? 4,
+      },
+    });
+  }
+
+  async updateWorkshop(
+    id: string,
+    data: Partial<{
+      name: string;
+      code: string;
+      address: string;
+      city: string;
+      phone: string;
+      bayCount: number;
+      isActive: boolean;
+    }>,
+  ) {
+    const existing = await this.prisma.branch.findFirst({
+      where: { id, tenant: { isPlatform: false } },
+    });
+    if (!existing) throw new NotFoundException('Workshop not found');
+    return this.prisma.branch.update({
+      where: { id },
+      data: {
+        ...(data.name !== undefined ? { name: data.name.trim() } : {}),
+        ...(data.code !== undefined ? { code: data.code } : {}),
+        ...(data.address !== undefined ? { address: data.address } : {}),
+        ...(data.city !== undefined ? { city: data.city } : {}),
+        ...(data.phone !== undefined ? { phone: data.phone } : {}),
+        ...(data.bayCount !== undefined ? { bayCount: Number(data.bayCount) } : {}),
+        ...(data.isActive !== undefined ? { isActive: Boolean(data.isActive) } : {}),
+      },
+    });
+  }
+
+  // ----- Platform (seller) users -----
+  async listPlatformUsers() {
+    const rows = await this.prisma.user.findMany({
+      where: { tenant: { isPlatform: true } },
+      include: { branch: true, roleDefinition: true, tenant: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.map((u) => ({
+      id: u.id,
+      email: u.email,
+      name: u.name,
+      role: u.role,
+      roleName: u.roleDefinition?.name ?? null,
+      branchId: u.branchId,
+      branchName: u.branch.name,
+      isActive: u.isActive,
+      twoFactorEnabled: u.twoFactorEnabled,
+      createdAt: u.createdAt,
+    }));
+  }
+
+  async createPlatformUser(input: {
+    email: string;
+    name: string;
+    password: string;
+  }) {
+    const email = input.email.toLowerCase().trim();
+    if (!input.name?.trim()) throw new BadRequestException('Name is required');
+    if (!input.password || input.password.length < 6) {
+      throw new BadRequestException('Password must be at least 6 characters');
+    }
+    const tenant = await this.platformTenant();
+    const branch = await this.prisma.branch.findFirst({
+      where: { tenantId: tenant.id },
+      orderBy: { name: 'asc' },
+    });
+    if (!branch) throw new BadRequestException('Platform tenant has no branch');
+    const exists = await this.prisma.user.findUnique({ where: { email } });
+    if (exists) throw new ConflictException('Email already registered');
+    await this.roles.ensureSystemRoles(tenant.id);
+    const role = await this.prisma.role.findFirst({
+      where: { tenantId: tenant.id, key: UserRole.PLATFORM_ADMIN },
+    });
+    const passwordHash = await bcrypt.hash(input.password, 10);
+    const row = await this.prisma.user.create({
+      data: {
+        email,
+        name: input.name.trim(),
+        passwordHash,
+        role: UserRole.PLATFORM_ADMIN,
+        roleId: role?.id,
+        tenantId: tenant.id,
+        branchId: branch.id,
+      },
+    });
+    return {
+      id: row.id,
+      email: row.email,
+      name: row.name,
+      isActive: row.isActive,
+      createdAt: row.createdAt,
+    };
+  }
+
+  async updatePlatformUser(
+    id: string,
+    data: { name?: string; email?: string; password?: string; isActive?: boolean },
+    actorId?: string,
+  ) {
+    const user = await this.prisma.user.findFirst({
+      where: { id, tenant: { isPlatform: true } },
+    });
+    if (!user) throw new NotFoundException('Platform user not found');
+    if (actorId && actorId === id && data.isActive === false) {
+      throw new BadRequestException('You cannot deactivate your own account');
+    }
+    if (data.email && data.email.toLowerCase().trim() !== user.email) {
+      const email = data.email.toLowerCase().trim();
+      const taken = await this.prisma.user.findUnique({ where: { email } });
+      if (taken) throw new ConflictException('Email already registered');
+    }
+    const passwordHash = data.password
+      ? await bcrypt.hash(data.password, 10)
+      : undefined;
+    return this.prisma.user.update({
+      where: { id },
+      data: {
+        ...(data.name !== undefined ? { name: data.name.trim() } : {}),
+        ...(data.email !== undefined
+          ? { email: data.email.toLowerCase().trim() }
+          : {}),
+        ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
+        ...(passwordHash ? { passwordHash } : {}),
+      },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        isActive: true,
+        createdAt: true,
+      },
+    });
+  }
+
+  async listPlatformAudit(limit = 100) {
+    const tenant = await this.platformTenant();
+    return this.prisma.auditLog.findMany({
+      where: { tenantId: tenant.id },
+      orderBy: { createdAt: 'desc' },
+      take: Math.min(Math.max(limit, 1), 500),
+      include: { user: { select: { id: true, email: true, name: true } } },
+    });
+  }
+
+  private async platformTenant() {
+    const tenant = await this.prisma.tenant.findFirst({
+      where: { isPlatform: true },
+    });
+    if (!tenant) {
+      throw new BadRequestException(
+        'Platform tenant is not initialised. Run the platform bootstrap script.',
+      );
+    }
+    return tenant;
+  }
+
+  private async resolvePlan(code?: string) {
+    const plan = code
+      ? await this.prisma.subscriptionPlan.findUnique({ where: { code } })
+      : await this.prisma.subscriptionPlan.findFirst({
+          where: { isActive: true },
+          orderBy: { priceMonthly: 'asc' },
+        });
+    if (plan && !plan.isActive) {
+      throw new BadRequestException(`Plan "${plan.code}" is inactive`);
+    }
+    return plan;
+  }
+
+  private mapOwner(t: {
+    id: string;
+    name: string;
+    companyName?: string;
+    ownerName?: string;
+    ownerEmail?: string;
+    ownerPhone?: string;
+    status: string;
+    planCode: string;
+    isPlatform: boolean;
+    suspendedReason: string;
+    subscriptionEndsAt: Date | null;
+    subscriptionStartedAt?: Date | null;
+    currency?: string;
+    language?: string;
+    timezone?: string;
+    demoMode?: boolean;
+    maxUsers?: number;
+    maxVehicles?: number;
+    maxLocations?: number;
+    createdAt?: Date;
+    _count?: { branches: number; users: number };
+    subscriptionEvents?: Array<{
+      action: string;
+      planCode: string;
+      amount: number;
+      createdAt: Date;
+      note: string;
+    }>;
+  }) {
+    return {
+      id: t.id,
+      name: t.companyName || t.name,
+      companyName: t.companyName || t.name,
+      ownerName: t.ownerName ?? '',
+      ownerEmail: t.ownerEmail ?? '',
+      ownerPhone: t.ownerPhone ?? '',
+      status: t.status,
+      planCode: t.planCode,
+      subscriptionState: subscriptionState(t),
+      subscriptionStartedAt: t.subscriptionStartedAt ?? null,
+      subscriptionEndsAt: t.subscriptionEndsAt,
+      suspendedReason: t.suspendedReason,
+      currency: t.currency ?? 'SAR',
+      language: t.language ?? 'en',
+      timezone: t.timezone ?? 'Asia/Riyadh',
+      demoMode: t.demoMode ?? false,
+      maxUsers: t.maxUsers ?? 0,
+      maxVehicles: t.maxVehicles ?? 0,
+      maxLocations: t.maxLocations ?? 0,
+      workshops: t._count?.branches ?? 0,
+      users: t._count?.users ?? 0,
+      createdAt: t.createdAt ?? null,
+      lastEvent: t.subscriptionEvents?.[0] ?? null,
     };
   }
 
@@ -119,12 +804,17 @@ export class PlatformService {
     await this.prisma.tenantSettings.create({
       data: { tenantId: tenant.id },
     });
+    await this.roles.ensureSystemRoles(tenant.id);
+    const ownerRole = await this.prisma.role.findFirst({
+      where: { tenantId: tenant.id, key: UserRole.SUPER_ADMIN },
+    });
     await this.prisma.user.create({
       data: {
         email: input.adminEmail,
         name: input.adminName,
         passwordHash: input.adminPasswordHash,
-        role: 'GARAGE_OWNER',
+        role: UserRole.SUPER_ADMIN,
+        roleId: ownerRole?.id,
         tenantId: tenant.id,
         branchId: branch.id,
       },
@@ -176,17 +866,35 @@ export class PlatformService {
       bayCount?: number;
     },
   ) {
-    return this.prisma.branch.create({
-      data: {
-        tenantId,
-        name: data.name,
-        code: data.code ?? '',
-        address: data.address ?? '',
-        city: data.city ?? '',
-        phone: data.phone ?? '',
-        bayCount: data.bayCount ?? 4,
-      },
-    });
+    return this.createWorkshop(tenantId, data);
+  }
+
+  private async assertPlanFitsUsage(
+    tenantId: string,
+    plan: { code: string; maxUsers: number; maxVehicles: number; maxLocations: number },
+  ) {
+    const [users, workshops, vehicles] = await Promise.all([
+      this.prisma.user.count({ where: { tenantId, isActive: true } }),
+      this.prisma.branch.count({ where: { tenantId } }),
+      this.prisma.vehicle.count({
+        where: { deletedAt: null, branch: { tenantId } },
+      }),
+    ]);
+    const problems: string[] = [];
+    if (users > plan.maxUsers) {
+      problems.push(`${users} active users > plan limit ${plan.maxUsers}`);
+    }
+    if (workshops > plan.maxLocations) {
+      problems.push(`${workshops} workshops > plan limit ${plan.maxLocations}`);
+    }
+    if (vehicles > plan.maxVehicles) {
+      problems.push(`${vehicles} vehicles > plan limit ${plan.maxVehicles}`);
+    }
+    if (problems.length) {
+      throw new BadRequestException(
+        `Cannot apply plan ${plan.code}: ${problems.join('; ')}. Reduce usage or choose a larger plan.`,
+      );
+    }
   }
 
   async updateBranch(
@@ -228,7 +936,7 @@ export class PlatformService {
     return this.prisma.subscriptionPlan.findMany({ orderBy: { priceMonthly: 'asc' } });
   }
 
-  upsertPlan(data: {
+  async upsertPlan(data: {
     code: string;
     name: string;
     description?: string;
@@ -241,7 +949,44 @@ export class PlatformService {
     features?: string[];
     isActive?: boolean;
   }) {
-    return this.prisma.subscriptionPlan.upsert({
+    const allowed = new Set([
+      'all',
+      'operations',
+      'parts',
+      'accounting',
+      'hr',
+      'crm',
+      'reports',
+    ]);
+    const features = (data.features ?? [])
+      .map((f) => f.trim().toLowerCase())
+      .filter((f) => allowed.has(f));
+    if (data.features?.length && !features.length) {
+      throw new BadRequestException(
+        'Features must be module keys: operations, parts, accounting, hr, crm, reports, or all',
+      );
+    }
+    const prospective = {
+      code: data.code,
+      maxUsers: data.maxUsers ?? 10,
+      maxVehicles: data.maxVehicles ?? 200,
+      maxLocations: data.maxLocations ?? 1,
+    };
+    const owners = await this.prisma.tenant.findMany({
+      where: { planCode: data.code, isPlatform: false },
+      select: { id: true, companyName: true, name: true },
+    });
+    for (const owner of owners) {
+      try {
+        await this.assertPlanFitsUsage(owner.id, prospective);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'usage exceeds plan';
+        throw new BadRequestException(
+          `${owner.companyName || owner.name}: ${message}`,
+        );
+      }
+    }
+    const saved = await this.prisma.subscriptionPlan.upsert({
       where: { code: data.code },
       create: {
         code: data.code,
@@ -253,7 +998,7 @@ export class PlatformService {
         maxVehicles: data.maxVehicles ?? 200,
         maxLocations: data.maxLocations ?? 1,
         storageGb: data.storageGb ?? 5,
-        features: data.features ?? [],
+        features,
         isActive: data.isActive ?? true,
       },
       update: {
@@ -265,10 +1010,11 @@ export class PlatformService {
         maxVehicles: data.maxVehicles,
         maxLocations: data.maxLocations,
         storageGb: data.storageGb,
-        features: data.features,
+        features,
         isActive: data.isActive,
       },
     });
+    return saved;
   }
 
   // ----- Settings / flags / security -----

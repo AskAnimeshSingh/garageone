@@ -29,6 +29,14 @@ export interface AuthUserResponse {
   /** Owner / Super Admin can monitor all workshops in the tenant. */
   canSwitchWorkshops: boolean;
   workshops: AuthWorkshop[];
+  /** Product this login belongs to. */
+  portal: 'platform' | 'workshop';
+  isPlatformAdmin: boolean;
+  tenantStatus: string;
+  subscriptionState: 'active' | 'trial' | 'suspended' | 'expired' | 'inactive';
+  subscriptionEndsAt: string | null;
+  planCode: string;
+  planFeatures: string[];
 }
 
 export interface RequestUser {
@@ -40,6 +48,8 @@ export interface RequestUser {
   branchId: string;
   tenantId: string;
   permissions: Permission[];
+  /** Modules included in the owner's subscription plan. */
+  planFeatures: string[];
   /** Set per-request by WorkshopScopeInterceptor from X-Workshop-Id. */
   workshopScope?: WorkshopScope;
 }

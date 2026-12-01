@@ -17,6 +17,7 @@ cd "$APP_DIR/api"
 npm ci || npm install
 npx prisma generate
 npx prisma db push
+npx tsx prisma/upgrade-platform.ts
 npm run build
 pm2 restart garageone-api --update-env
 

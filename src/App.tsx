@@ -2,6 +2,8 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ProtectedRoute } from '@/modules/auth/components/ProtectedRoute'
 import { PermissionRoute } from '@/modules/auth/components/PermissionRoute'
+import { PlatformRoute } from '@/modules/auth/components/PlatformRoute'
+import { WorkshopRoute } from '@/modules/auth/components/WorkshopRoute'
 import { LoginPage } from '@/modules/auth/pages/LoginPage'
 import { AppLayout } from '@/layouts/AppLayout'
 import { ModuleDashboardPage } from '@/modules/dashboard/pages/ModuleDashboardPage'
@@ -33,12 +35,12 @@ import { EmployeeDetailPage } from '@/modules/hr/pages/EmployeeDetailPage'
 import { EmployeeFormPage } from '@/modules/hr/pages/EmployeeFormPage'
 import { CrmPage } from '@/modules/crm/pages/CrmPage'
 import { SecuritySettingsPage } from '@/modules/settings/pages/SecuritySettingsPage'
-import { SystemSettingsPage } from '@/modules/settings/pages/SystemSettingsPage'
 import { UsersPage } from '@/modules/users/pages/UsersPage'
 import { RolesPage } from '@/modules/users/pages/RolesPage'
 import { ReportsPage } from '@/modules/reports/pages/ReportsPage'
 import { AuditLogsPage } from '@/modules/settings/pages/AuditLogsPage'
-import { PlatformConsolePage } from '@/modules/platform/pages/PlatformConsolePage'
+import { SuperPanelPage } from '@/modules/platform/pages/SuperPanelPage'
+import { SuperPanelLayout } from '@/layouts/SuperPanelLayout'
 import { JobBoardPage } from '@/modules/repair-orders/pages/JobBoardPage'
 import { NotificationsPage } from '@/modules/notifications/pages/NotificationsPage'
 import { TechniciansPage } from '@/modules/technicians/pages/TechniciansPage'
@@ -64,6 +66,14 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route element={<ProtectedRoute />}>
+            <Route element={<PlatformRoute />}>
+              <Route element={<SuperPanelLayout />}>
+                <Route path="platform" element={<SuperPanelPage />} />
+                <Route path="platform/:tab" element={<SuperPanelPage />} />
+              </Route>
+            </Route>
+
+            <Route element={<WorkshopRoute />}>
             <Route element={<PortalLayout />}>
               <Route path="portal/technician" element={<TechnicianPortalPage />} />
               <Route path="portal/qc" element={<QcPortalPage />} />
@@ -205,12 +215,10 @@ export default function App() {
               <Route element={<PermissionRoute anyOf={['settings:security']} />}>
                 <Route path="settings/security" element={<SecuritySettingsPage />} />
               </Route>
-              <Route element={<PermissionRoute anyOf={['platform:admin']} />}>
-                <Route path="admin" element={<PlatformConsolePage />} />
-                <Route path="settings/system" element={<SystemSettingsPage />} />
-              </Route>
+            </Route>
             </Route>
           </Route>
+          <Route path="admin" element={<Navigate to="/platform" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

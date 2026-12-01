@@ -8,7 +8,10 @@ import {
 import type { Response } from 'express';
 import type { RequestUser } from '../auth/auth.types';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
-import { RequirePermissions } from '../common/decorators/permissions.decorator';
+import {
+  PermissionsMode,
+  RequirePermissions,
+} from '../common/decorators/permissions.decorator';
 import {
   canSwitchWorkshops,
   readBranchFilter,
@@ -16,7 +19,8 @@ import {
 import { AuditLogsService } from './audit-logs.service';
 
 @Controller('audit-logs')
-@RequirePermissions('users:read')
+@RequirePermissions('users:read', 'platform:admin')
+@PermissionsMode('any')
 export class AuditLogsController {
   constructor(private readonly auditLogs: AuditLogsService) {}
 

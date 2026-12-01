@@ -17,7 +17,6 @@ import { Button } from '@/shared/components/ui/Button'
 import { Badge } from '@/shared/components/ui/Badge'
 import { getApiErrorMessage } from '@/shared/api/http'
 import { usePermissions } from '@/shared/hooks/usePermissions'
-import { useAuthStore } from '@/shared/stores/authStore'
 import { PERMISSIONS, type Permission } from '@/shared/rbac/permissions'
 
 const PERMISSION_LABELS: Record<Permission, string> = {
@@ -69,8 +68,6 @@ const PLATFORM_ONLY: Permission[] = [
 export function RolesPage() {
   const qc = useQueryClient()
   const { can } = usePermissions()
-  const actor = useAuthStore((s) => s.user)
-  const isSuperAdmin = actor?.role === 'super_admin'
   const canWrite = can('users:write')
 
   const [error, setError] = useState('')
@@ -85,13 +82,10 @@ export function RolesPage() {
     queryFn: listRoles,
   })
 
+  // Seller-only permissions are never assignable from the Workshop Panel.
   const editablePerms = useMemo(
-    () =>
-      PERMISSIONS.filter((p) => {
-        if (isSuperAdmin) return true
-        return !PLATFORM_ONLY.includes(p)
-      }),
-    [isSuperAdmin],
+    () => PERMISSIONS.filter((p) => !PLATFORM_ONLY.includes(p)),
+    [],
   )
 
   const editing = roles.find((r) => r.id === editingId) ?? null
@@ -221,7 +215,7 @@ export function RolesPage() {
                 Staff users
               </Button>
             </Link>
-            {canWrite && !isSuperAdmin && (
+            {canWrite && (
               <Button type="button" onClick={startCreate}>
                 <Plus className="h-4 w-4" />
                 New role
@@ -232,13 +226,6 @@ export function RolesPage() {
       />
 
       {error && <p className="mb-3 text-sm text-danger-500">{error}</p>}
-
-      {isSuperAdmin && (
-        <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          Super Admin assigns Workshop Admins only. Custom roles are created by each Workshop Admin
-          for their workshop staff.
-        </p>
-      )}
 
       {canWrite && showForm && (
         <Card

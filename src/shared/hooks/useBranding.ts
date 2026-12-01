@@ -5,7 +5,13 @@ import {
   getPublicBranding,
   type SystemBranding,
 } from '@/shared/api/systemApi'
-import { THEME, applyThemeVars } from '@/shared/theme/tokens'
+import { useAuthStore } from '@/shared/stores/authStore'
+import { THEME, applyThemeVars, darkenHex } from '@/shared/theme/tokens'
+
+function withCacheBust(url: string | null, version: number) {
+  if (!url) return null
+  return url.includes('?') ? `${url}&v=${version}` : `${url}?v=${version}`
+}
 
 const FALLBACK: SystemBranding = {
   appName: 'GarageOne',
@@ -26,21 +32,27 @@ const FALLBACK: SystemBranding = {
 }
 
 export function useBranding() {
+  const user = useAuthStore((s) => s.user)
+  const urlTenant =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('tenant') ||
+        new URLSearchParams(window.location.search).get('tenantId')
+      : null
+  const tenantId = user?.tenantId || urlTenant || undefined
+  const domain =
+    typeof window !== 'undefined' ? window.location.hostname : undefined
+
   const query = useQuery({
-    queryKey: ['system', 'branding'],
-    queryFn: getPublicBranding,
+    queryKey: ['system', 'branding', tenantId ?? domain ?? 'public'],
+    queryFn: () => getPublicBranding({ tenantId, domain }),
     staleTime: 60_000,
     retry: 1,
   })
 
   const data = query.data ?? FALLBACK
   const v = data.cacheVersion ?? 1
-  const faviconSrc = brandingAssetUrl(data.faviconUrl)
-    ? `${brandingAssetUrl(data.faviconUrl)}?v=${v}`
-    : null
-  const loginHeroSrc = brandingAssetUrl(data.loginHeroUrl)
-    ? `${brandingAssetUrl(data.loginHeroUrl)}?v=${v}`
-    : null
+  const faviconSrc = withCacheBust(brandingAssetUrl(data.faviconUrl), v)
+  const loginHeroSrc = withCacheBust(brandingAssetUrl(data.loginHeroUrl), v)
 
   const primaryColor = data.primaryColor || THEME.button
 
@@ -61,7 +73,9 @@ export function useBranding() {
   useEffect(() => {
     applyThemeVars(document.documentElement, {
       button: primaryColor,
-      sidebar: THEME.sidebar,
+      // Whitelabel: keep the sidebar a dark shade of the brand accent so
+      // white navigation text always stays readable.
+      sidebar: darkenHex(primaryColor, 0.58) || THEME.sidebar,
       bg: THEME.bg,
       text: THEME.text,
     })
@@ -79,13 +93,11 @@ export function useBranding() {
     sloganCustomer:
       data.sloganCustomer ||
       'GarageOne Customer App: Book . Track . Manage and explore offers.',
-    sidebarLogoSrc: brandingAssetUrl(data.logoSidebarUrl)
-      ? `${brandingAssetUrl(data.logoSidebarUrl)}?v=${v}`
-      : null,
-    loginLogoSrc: brandingAssetUrl(data.logoLoginUrl)
-      ? `${brandingAssetUrl(data.logoLoginUrl)}?v=${v}`
-      : null,
+    sidebarLogoSrc: withCacheBust(brandingAssetUrl(data.logoSidebarUrl), v),
+    loginLogoSrc: withCacheBust(brandingAssetUrl(data.logoLoginUrl), v),
     faviconSrc,
     loginHeroSrc,
+    tenantId: data.tenantId ?? tenantId ?? null,
+    customDomain: data.customDomain ?? '',
   }
 }

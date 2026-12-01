@@ -9,6 +9,7 @@ import { Input } from '@/shared/components/ui/Input'
 import { useAuthStore, isTwoFactorRequired } from '@/shared/stores/authStore'
 import { getApiErrorMessage } from '@/shared/api/http'
 import { useBranding } from '@/shared/hooks/useBranding'
+import { homePathForUser } from '@/shared/utils/portalAccess'
 
 const schema = z.object({
   email: z.string().email('Enter a valid email'),
@@ -21,7 +22,7 @@ type FormValues = z.infer<typeof schema>
 export function LoginPage() {
   const login = useAuthStore((s) => s.login)
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
-  const userRole = useAuthStore((s) => s.user?.role)
+  const user = useAuthStore((s) => s.user)
   const navigate = useNavigate()
   const {
     appName,
@@ -45,10 +46,7 @@ export function LoginPage() {
     defaultValues: { email: '', password: '', totp: '' },
   })
 
-  const homeForRole = (role?: string) =>
-    role === 'super_admin' ? '/admin' : '/'
-
-  if (isAuthenticated) return <Navigate to={homeForRole(userRole)} replace />
+  if (isAuthenticated) return <Navigate to={homePathForUser(user)} replace />
 
   const onSubmit = handleSubmit(async (values) => {
     setError('')
@@ -59,8 +57,7 @@ export function LoginPage() {
         values.password,
         values.totp?.trim() || undefined,
       )
-      const role = useAuthStore.getState().user?.role
-      navigate(homeForRole(role), { replace: true })
+      navigate(homePathForUser(useAuthStore.getState().user), { replace: true })
     } catch (e) {
       if (isTwoFactorRequired(e)) {
         setNeedsTotp(true)

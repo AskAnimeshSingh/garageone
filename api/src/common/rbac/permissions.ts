@@ -63,33 +63,20 @@ const OPERATIONS_CORE: Permission[] = [
 ];
 
 /**
- * Owner (SUPER_ADMIN) = PRD "Owner".
- * Multi-workshop monitoring + Authorized Branch Selection + platform:admin.
+ * Platform Seller staff (PLATFORM_ADMIN) = Super Panel only.
+ * Manages owners, workshops, plans, subscriptions and platform users.
+ * Never gets workshop operational permissions.
+ */
+const PLATFORM_ADMIN_PERMS: Permission[] = ['platform:admin'];
+
+/**
+ * Owner (SUPER_ADMIN) = PRD "Workshop Owner" (paying customer).
+ * Full day-to-day operations for all workshops in the owner account,
+ * including Authorized Branch Selection. No Super Panel access.
  *
  * Workshop in-charge (GARAGE_OWNER) = PRD branch admin.
  * Full day-to-day ops on the assigned workshop only (no branch switcher).
  */
-const SUPER_ADMIN_PERMS: Permission[] = [
-  'dashboard:view',
-  'customers:read',
-  'vehicles:read',
-  'bookings:read',
-  'repair_orders:read',
-  'estimations:read',
-  'inspections:read',
-  'technicians:read',
-  'parts:read',
-  'suppliers:read',
-  'purchase_orders:read',
-  'accounting:read',
-  'hr:read',
-  'crm:read',
-  'users:read',
-  'users:write',
-  'settings:security',
-  'platform:admin',
-];
-
 const WORKSHOP_ADMIN_PERMS: Permission[] = ALL.filter(
   (p) =>
     p !== 'platform:admin' &&
@@ -98,6 +85,8 @@ const WORKSHOP_ADMIN_PERMS: Permission[] = ALL.filter(
     p !== 'notifications:manage' &&
     p !== 'privacy:manage',
 );
+
+const SUPER_ADMIN_PERMS: Permission[] = [...WORKSHOP_ADMIN_PERMS];
 
 /** Role → permissions matrix (proposal: RBAC + multi-location owner vs workshop ops). */
 const RECEPTIONIST_PERMS: Permission[] = [
@@ -142,6 +131,7 @@ const PARTS_COUNTER_PERMS: Permission[] = [
 ];
 
 export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
+  PLATFORM_ADMIN: PLATFORM_ADMIN_PERMS,
   SUPER_ADMIN: SUPER_ADMIN_PERMS,
   GARAGE_OWNER: WORKSHOP_ADMIN_PERMS,
   SERVICE_ADVISOR: OPERATIONS_CORE,

@@ -1,5 +1,4 @@
 import {
-  Building2,
   Calculator,
   CalendarDays,
   Car,
@@ -467,8 +466,8 @@ export const navModules: NavModule[] = [
     dashboardPath: moduleDashboards.system.path,
     reportsPath: '/reports',
     reportsPermission: 'dashboard:view',
-    settingsPath: '/settings/system',
-    settingsPermission: 'platform:admin',
+    settingsPath: '/settings/security',
+    settingsPermission: 'settings:security',
     groups: [
       {
         id: 'dashboard',
@@ -481,19 +480,6 @@ export const navModules: NavModule[] = [
             icon: LayoutDashboard,
             end: true,
             permission: 'users:read',
-          },
-        ],
-      },
-      {
-        id: 'workshops',
-        labelKey: 'nav.adminConsole',
-        icon: Building2,
-        pages: [
-          {
-            to: '/admin',
-            labelKey: 'nav.adminConsole',
-            icon: Building2,
-            permission: 'platform:admin',
           },
         ],
       },
@@ -532,12 +518,6 @@ export const navModules: NavModule[] = [
             labelKey: 'nav.audit',
             icon: ScrollText,
             permission: 'users:read',
-          },
-          {
-            to: '/settings/system',
-            labelKey: 'nav.systemSettings',
-            icon: Settings2,
-            permission: 'platform:admin',
           },
         ],
       },

@@ -20,9 +20,14 @@ const SYSTEM_ROLE_DEFS: Array<{
   description: string;
 }> = [
   {
+    key: UserRole.PLATFORM_ADMIN,
+    name: 'Platform Admin',
+    description: 'GarageOne seller staff — Super Panel only',
+  },
+  {
     key: UserRole.SUPER_ADMIN,
-    name: 'Owner',
-    description: 'Multi-workshop owner — workshops, workshop admins, oversight',
+    name: 'Workshop Owner',
+    description: 'Paying customer — all workshops in the owner account',
   },
   {
     key: UserRole.GARAGE_OWNER,
@@ -120,7 +125,15 @@ export class RolesService {
 
   /** Ensure seeded system roles exist for a tenant (idempotent). */
   async ensureSystemRoles(tenantId: string) {
-    for (const def of SYSTEM_ROLE_DEFS) {
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { isPlatform: true },
+    });
+    // Seller tenant gets only Platform Admin; workshop tenants get the 11+ staff roles.
+    const defs = tenant?.isPlatform
+      ? SYSTEM_ROLE_DEFS.filter((d) => d.key === UserRole.PLATFORM_ADMIN)
+      : SYSTEM_ROLE_DEFS.filter((d) => d.key !== UserRole.PLATFORM_ADMIN);
+    for (const def of defs) {
       const perms = ROLE_PERMISSIONS[def.key] ?? [];
       const existing = await this.prisma.role.findFirst({
         where: { tenantId, key: def.key },
@@ -174,11 +187,15 @@ export class RolesService {
       include: { _count: { select: { users: true } } },
       orderBy: [{ isSystem: 'desc' }, { name: 'asc' }],
     });
-    // Workshop admin: hide Super Admin system role from assignment lists
-    const filtered =
-      actor.role === UserRole.SUPER_ADMIN
-        ? rows
-        : rows.filter((r) => r.key !== UserRole.SUPER_ADMIN);
+    // Workshop tenants never see the platform seller role.
+    // Workshop in-charge also cannot see the Owner role.
+    const filtered = rows.filter((r) => {
+      if (r.key === UserRole.PLATFORM_ADMIN) return false;
+      if (actor.role !== UserRole.SUPER_ADMIN && r.key === UserRole.SUPER_ADMIN) {
+        return false;
+      }
+      return true;
+    });
     return filtered.map(mapRole);
   }
 
@@ -221,7 +238,11 @@ export class RolesService {
     if (!cleaned.length) {
       throw new BadRequestException('Select at least one permission');
     }
-    // Workshop admin cannot grant platform-level permissions
+    // platform:admin belongs to the seller tenant only — never assignable
+    // from the Workshop Panel, even by the Workshop Owner.
+    if (actor.role === UserRole.PLATFORM_ADMIN) {
+      throw new ForbiddenException('Platform roles are managed in the Super Panel');
+    }
     if (actor.role !== UserRole.SUPER_ADMIN) {
       const blocked = new Set([
         'platform:admin',
@@ -232,7 +253,7 @@ export class RolesService {
       ]);
       return cleaned.filter((p) => !blocked.has(p));
     }
-    return cleaned;
+    return cleaned.filter((p) => p !== 'platform:admin');
   }
 
   async create(

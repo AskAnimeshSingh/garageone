@@ -18,11 +18,16 @@ export type SystemBranding = {
   defaultLanguage?: string
   currency?: string
   timezone?: string
+  tenantId?: string | null
+  customDomain?: string
+  companyName?: string
 }
 
 export type SystemSettings = SystemBranding & {
   id: string
   tenantId: string
+  customDomain?: string
+  companyName?: string
   hasLogoSidebar: boolean
   hasLogoLogin: boolean
   hasFavicon: boolean
@@ -52,8 +57,18 @@ export function brandingAssetUrl(path: string | null | undefined) {
   return `${base}${path.startsWith('/') ? path : `/${path}`}`
 }
 
-export async function getPublicBranding() {
-  return unwrap(http.get<SystemBranding>('/system/branding'))
+export async function getPublicBranding(opts?: {
+  tenantId?: string
+  domain?: string
+}) {
+  return unwrap(
+    http.get<SystemBranding>('/system/branding', {
+      params: {
+        ...(opts?.tenantId ? { tenantId: opts.tenantId } : {}),
+        ...(opts?.domain ? { domain: opts.domain } : {}),
+      },
+    }),
+  )
 }
 
 export async function getSystemSettings() {
@@ -132,5 +147,79 @@ export async function clearSystemCache() {
       clearedAt: string
       message: string
     }>('/system/cache/clear'),
+  )
+}
+
+async function uploadLogoTo(
+  url: string,
+  file: File,
+  slot: BrandingSlot = 'both',
+) {
+  const form = new FormData()
+  form.append('file', file)
+  return unwrap(
+    http.post<SystemSettings>(url, form, {
+      params: { slot },
+      transformRequest: [
+        (data, headers) => {
+          if (data instanceof FormData && headers) {
+            delete (headers as Record<string, unknown>)['Content-Type']
+          }
+          return data
+        },
+      ],
+    }),
+  )
+}
+
+export async function getOwnerBranding(ownerId: string) {
+  return unwrap(http.get<SystemSettings>(`/platform/owners/${ownerId}/branding`))
+}
+
+export async function updateOwnerBranding(
+  ownerId: string,
+  patch: Partial<SystemSettings> & { customDomain?: string },
+) {
+  return unwrap(
+    http.patch<SystemSettings>(`/platform/owners/${ownerId}/branding`, patch),
+  )
+}
+
+export async function uploadOwnerLogo(
+  ownerId: string,
+  file: File,
+  slot: BrandingSlot = 'both',
+) {
+  return uploadLogoTo(`/platform/owners/${ownerId}/branding/logo`, file, slot)
+}
+
+export async function clearOwnerLogo(ownerId: string, slot: BrandingSlot = 'both') {
+  return unwrap(
+    http.delete<SystemSettings>(`/platform/owners/${ownerId}/branding/logo`, {
+      params: { slot },
+    }),
+  )
+}
+
+export async function getPlatformBranding() {
+  return unwrap(http.get<SystemSettings>('/platform/branding'))
+}
+
+export async function updatePlatformBranding(
+  patch: Partial<SystemSettings> & { customDomain?: string },
+) {
+  return unwrap(http.patch<SystemSettings>('/platform/branding', patch))
+}
+
+export async function uploadPlatformLogo(
+  file: File,
+  slot: BrandingSlot = 'both',
+) {
+  return uploadLogoTo('/platform/branding/logo', file, slot)
+}
+
+export async function clearPlatformLogo(slot: BrandingSlot = 'both') {
+  return unwrap(
+    http.delete<SystemSettings>('/platform/branding/logo', { params: { slot } }),
   )
 }

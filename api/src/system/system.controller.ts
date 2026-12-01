@@ -27,14 +27,19 @@ export class SystemController {
 
   @Public()
   @Get('branding')
-  branding() {
-    return this.system.getBranding();
+  branding(
+    @Query('tenantId') tenantId?: string,
+    @Query('domain') domain?: string,
+  ) {
+    return this.system.getBranding(tenantId, domain);
   }
 
   @Public()
   @Get('branding/logo/:slot')
   async brandingLogo(
     @Param('slot') slot: string,
+    @Query('tenantId') tenantId: string | undefined,
+    @Query('domain') domain: string | undefined,
     @Res() res: Response,
   ) {
     if (
@@ -47,7 +52,7 @@ export class SystemController {
         'slot must be sidebar, login, favicon, or hero',
       );
     }
-    const file = await this.system.openLogoStream(slot);
+    const file = await this.system.openLogoStream(slot, tenantId, domain);
     res.setHeader('Content-Type', file.mimeType);
     res.setHeader('Cache-Control', 'public, max-age=300');
     res.setHeader('X-Content-Type-Options', 'nosniff');

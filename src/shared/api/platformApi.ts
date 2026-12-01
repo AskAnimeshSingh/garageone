@@ -1,7 +1,227 @@
 import { http, unwrap } from '@/shared/api/http'
 
-export async function getPlatformOverview() {
-  return unwrap(http.get('/platform/overview'))
+export type PlatformOverview = {
+  owners: number
+  activeOwners: number
+  suspendedOwners: number
+  expiredOwners: number
+  workshops: number
+  activeWorkshops: number
+  renewalsDue: number
+  planMix: Array<{ code: string; name: string; owners: number; priceMonthly: number }>
+  recentOwners: Array<{
+    id: string
+    name: string
+    ownerName: string
+    ownerEmail: string
+    planCode: string
+    status: string
+    subscriptionState: string
+    subscriptionEndsAt: string | null
+    workshops: number
+    users: number
+    createdAt: string
+  }>
+}
+
+export type OwnerRow = {
+  id: string
+  name: string
+  companyName: string
+  ownerName: string
+  ownerEmail: string
+  ownerPhone: string
+  status: string
+  planCode: string
+  subscriptionState: string
+  subscriptionStartedAt: string | null
+  subscriptionEndsAt: string | null
+  suspendedReason: string
+  currency: string
+  language: string
+  timezone: string
+  demoMode: boolean
+  maxUsers: number
+  maxVehicles: number
+  maxLocations: number
+  workshops: number
+  users: number
+  createdAt: string | null
+  lastEvent?: {
+    action: string
+    planCode: string
+    amount: number
+    createdAt: string
+    note: string
+  } | null
+}
+
+export type PlatformWorkshopRow = {
+  id: string
+  tenantId: string
+  name: string
+  code: string
+  address: string
+  city: string
+  phone: string
+  bayCount: number
+  isActive: boolean
+  tenant?: {
+    id: string
+    name: string
+    companyName: string
+    planCode: string
+    status: string
+  }
+  _count?: { users: number }
+}
+
+export type PlatformUserRow = {
+  id: string
+  email: string
+  name: string
+  role: string
+  roleName?: string | null
+  branchId: string
+  branchName: string
+  isActive: boolean
+  twoFactorEnabled?: boolean
+  createdAt: string
+}
+
+export type PlatformAuditRow = {
+  id: string
+  action: string
+  entity: string
+  entityId?: string | null
+  createdAt: string
+  user?: { id: string; email: string; name: string } | null
+}
+
+export async function getPlatformOverview(): Promise<PlatformOverview> {
+  return unwrap(http.get<PlatformOverview>('/platform/overview'))
+}
+
+export async function listOwners(): Promise<OwnerRow[]> {
+  return unwrap(http.get<OwnerRow[]>('/platform/owners'))
+}
+
+export async function getOwner(id: string): Promise<OwnerRow> {
+  return unwrap(http.get<OwnerRow>(`/platform/owners/${id}`))
+}
+
+export async function createOwner(input: {
+  companyName: string
+  ownerName: string
+  ownerEmail: string
+  ownerPassword: string
+  ownerPhone?: string
+  planCode?: string
+  currency?: string
+  language?: string
+  timezone?: string
+  subscriptionEndsAt?: string
+  notes?: string
+}): Promise<OwnerRow> {
+  return unwrap(http.post<OwnerRow>('/platform/owners', input))
+}
+
+export async function updateOwner(
+  id: string,
+  patch: Partial<{
+    companyName: string
+    ownerName: string
+    ownerEmail: string
+    ownerPhone: string
+    status: string
+    planCode: string
+    subscriptionEndsAt: string | null
+    subscriptionStartedAt: string | null
+    suspendedReason: string
+    maxUsers: number
+    maxVehicles: number
+    maxLocations: number
+  }>,
+): Promise<OwnerRow> {
+  return unwrap(http.patch<OwnerRow>(`/platform/owners/${id}`, patch))
+}
+
+export async function changeSubscription(
+  id: string,
+  input: {
+    action: 'renew' | 'upgrade' | 'downgrade' | 'suspend' | 'reactivate'
+    planCode?: string
+    endsAt?: string
+    months?: number
+    amount?: number
+    note?: string
+  },
+): Promise<OwnerRow> {
+  return unwrap(http.post<OwnerRow>(`/platform/owners/${id}/subscription`, input))
+}
+
+export async function listSubscriptionHistory(id: string) {
+  return unwrap(http.get(`/platform/owners/${id}/subscriptions`))
+}
+
+export async function listAllWorkshops(tenantId?: string): Promise<PlatformWorkshopRow[]> {
+  return unwrap(
+    http.get<PlatformWorkshopRow[]>('/platform/workshops', {
+      params: tenantId ? { tenantId } : {},
+    }),
+  )
+}
+
+export async function createWorkshop(input: {
+  tenantId: string
+  name: string
+  code?: string
+  address?: string
+  city?: string
+  phone?: string
+  bayCount?: number
+}): Promise<PlatformWorkshopRow> {
+  return unwrap(http.post<PlatformWorkshopRow>('/platform/workshops', input))
+}
+
+export async function updateWorkshop(
+  id: string,
+  patch: Partial<{
+    name: string
+    code: string
+    address: string
+    city: string
+    phone: string
+    bayCount: number
+    isActive: boolean
+  }>,
+): Promise<PlatformWorkshopRow> {
+  return unwrap(http.patch<PlatformWorkshopRow>(`/platform/workshops/${id}`, patch))
+}
+
+export async function listPlatformUsers(): Promise<PlatformUserRow[]> {
+  return unwrap(http.get<PlatformUserRow[]>('/platform/users'))
+}
+
+export async function createPlatformUser(input: {
+  email: string
+  name: string
+  password: string
+}): Promise<PlatformUserRow> {
+  return unwrap(http.post<PlatformUserRow>('/platform/users', input))
+}
+
+export async function updatePlatformUser(
+  id: string,
+  patch: Partial<{ name: string; email: string; password: string; isActive: boolean }>,
+): Promise<PlatformUserRow> {
+  return unwrap(http.patch<PlatformUserRow>(`/platform/users/${id}`, patch))
+}
+
+export async function listPlatformAudit(limit = 100): Promise<PlatformAuditRow[]> {
+  return unwrap(
+    http.get<PlatformAuditRow[]>('/platform/audit', { params: { limit } }),
+  )
 }
 
 export async function bootstrapPlatform() {
@@ -72,6 +292,22 @@ export async function updateBranch(
 
 export async function listPlans() {
   return unwrap(http.get('/platform/plans'))
+}
+
+export async function upsertPlan(input: {
+  code: string
+  name: string
+  description?: string
+  priceMonthly?: number
+  billingCycle?: string
+  maxUsers?: number
+  maxVehicles?: number
+  maxLocations?: number
+  storageGb?: number
+  features?: string[]
+  isActive?: boolean
+}) {
+  return unwrap(http.post('/platform/plans', input))
 }
 
 export async function getTenantSettings() {

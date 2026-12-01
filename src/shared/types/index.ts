@@ -1,4 +1,5 @@
 export type UserRole =
+  | 'platform_admin'
   | 'super_admin'
   | 'garage_owner'
   | 'service_advisor'
@@ -46,6 +47,9 @@ export interface AuthWorkshop {
   city: string
 }
 
+export type AppPortal = 'platform' | 'workshop'
+export type SubscriptionState = 'active' | 'trial' | 'suspended' | 'expired' | 'inactive'
+
 export interface AuthUser {
   id: string
   email: string
@@ -65,6 +69,14 @@ export interface AuthUser {
   /** Garage Owner / Super Admin: monitor all workshops or one */
   canSwitchWorkshops?: boolean
   workshops?: AuthWorkshop[]
+  /** Which product this login belongs to. */
+  portal?: AppPortal
+  isPlatformAdmin?: boolean
+  tenantStatus?: string
+  subscriptionState?: SubscriptionState
+  subscriptionEndsAt?: string | null
+  planCode?: string
+  planFeatures?: string[]
 }
 
 export interface Customer {
@@ -295,7 +307,8 @@ export const PAYMENT_TYPE_LABELS: Record<PaymentType, string> = {
 }
 
 export const ROLE_LABELS: Record<UserRole, string> = {
-  super_admin: 'Owner',
+  platform_admin: 'Platform Admin',
+  super_admin: 'Workshop Owner',
   garage_owner: 'Workshop in-charge',
   service_advisor: 'Service Advisor',
   controller: 'Workshop Controller',

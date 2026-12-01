@@ -36,8 +36,10 @@ export class UsersService {
         : {
             tenantId: actor.tenantId,
             branchId: actor.branchId,
-            // Workshop admins / staff must never see System Super Admin accounts
-            role: { not: UserRole.SUPER_ADMIN },
+            // Workshop staff never see the Owner or platform seller accounts.
+            role: {
+              notIn: [UserRole.SUPER_ADMIN, UserRole.PLATFORM_ADMIN],
+            },
           };
     const rows = await this.prisma.user.findMany({
       where,
@@ -60,6 +62,21 @@ export class UsersService {
     }
     const exists = await this.prisma.user.findUnique({ where: { email } });
     if (exists) throw new ConflictException('Email already registered');
+
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: actor.tenantId },
+      select: { maxUsers: true, isPlatform: true },
+    });
+    if (tenant && !tenant.isPlatform) {
+      const seats = await this.prisma.user.count({
+        where: { tenantId: actor.tenantId, isActive: true },
+      });
+      if (seats >= tenant.maxUsers) {
+        throw new ForbiddenException(
+          `User limit reached for this plan (${tenant.maxUsers}). Contact GarageOne to upgrade.`,
+        );
+      }
+    }
 
     const roleIdsInput = this.normalizeRoleIds(dto.roleIds, dto.roleId);
     const { role, roleId } = roleIdsInput.length
@@ -309,14 +326,12 @@ export class UsersService {
         return { role: systemRole, roleId: roleRow.id };
       }
 
-      // Custom role
-      if (actor.role === UserRole.SUPER_ADMIN) {
-        throw new ForbiddenException(
-          'System Super Admin can only assign Workshop Admin roles',
-        );
-      }
-      if (actor.role !== UserRole.GARAGE_OWNER) {
-        throw new ForbiddenException('Only Workshop Admin can assign custom roles');
+      // Custom role — Owner and Workshop in-charge can both assign.
+      if (
+        actor.role !== UserRole.SUPER_ADMIN &&
+        actor.role !== UserRole.GARAGE_OWNER
+      ) {
+        throw new ForbiddenException('Only Owner or Workshop in-charge can assign custom roles');
       }
       return { role: UserRole.CUSTOM, roleId: roleRow.id };
     }
@@ -336,17 +351,22 @@ export class UsersService {
   }
 
   private assertCanAssignRole(actor: RequestUser, role: UserRole) {
+    if (role === UserRole.PLATFORM_ADMIN) {
+      throw new ForbiddenException('Platform roles are managed in the Super Panel');
+    }
     if (role === UserRole.CUSTOM) {
-      if (actor.role !== UserRole.GARAGE_OWNER) {
-        throw new ForbiddenException('Only Workshop Admin can assign custom roles');
+      if (
+        actor.role !== UserRole.SUPER_ADMIN &&
+        actor.role !== UserRole.GARAGE_OWNER
+      ) {
+        throw new ForbiddenException('Only Owner or Workshop in-charge can assign custom roles');
       }
       return;
     }
     if (actor.role === UserRole.SUPER_ADMIN) {
-      if (role !== UserRole.GARAGE_OWNER) {
-        throw new ForbiddenException(
-          'System Super Admin can only create Workshop Admins',
-        );
+      // Owner runs the whole account: can create in-charges + all 11 staff roles.
+      if (role === UserRole.SUPER_ADMIN) {
+        throw new ForbiddenException('Cannot assign the Owner role');
       }
       return;
     }
@@ -356,7 +376,7 @@ export class UsersService {
       }
       return;
     }
-    throw new ForbiddenException('Only Owner / Super Admin can assign roles');
+    throw new ForbiddenException('Only Owner or Workshop in-charge can assign roles');
   }
 
   private async resolveBranchId(actor: RequestUser, requested?: string) {

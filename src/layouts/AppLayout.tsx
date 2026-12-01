@@ -27,6 +27,7 @@ import {
   userCanOpenTechnicianPortal,
 } from '@/shared/utils/roleAccess'
 import { userCanSwitchWorkshops } from '@/shared/utils/workshopAccess'
+import { planAllowsModule } from '@/shared/utils/portalAccess'
 import { Button } from '@/shared/components/ui/Button'
 import { NotificationsBell } from '@/shared/components/NotificationsBell'
 import { GlobalSearch } from '@/shared/components/GlobalSearch'
@@ -143,6 +144,7 @@ export function AppLayout() {
 
   const visibleModules = useMemo(() => {
     return navModules
+      .filter((mod) => planAllowsModule(user?.planFeatures, mod.id))
       .map((mod) => ({
         ...mod,
         groups: mod.groups
@@ -154,7 +156,7 @@ export function AppLayout() {
       }))
       .filter((mod) => mod.groups.length > 0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [permissions])
+  }, [permissions, user?.planFeatures])
 
   const routeModuleId = findModuleIdForPath(location.pathname)
   const [activeModuleId, setActiveModuleId] = useState(routeModuleId)
@@ -433,7 +435,7 @@ export function AppLayout() {
                       'flex w-full items-center gap-2.5 rounded-md px-3 py-2.5 text-start text-sm transition',
                       groupActive || open
                         ? 'bg-white font-medium text-[var(--app-sidebar)] shadow-sm'
-                        : 'text-steel-800 hover:bg-white/80',
+                        : 'text-white/85 hover:bg-white/10 hover:text-white',
                     )}
                   >
                     <group.icon className="h-4 w-4 shrink-0 stroke-[1.75]" />
@@ -448,7 +450,7 @@ export function AppLayout() {
           </nav>
 
           {/* Reports + Settings pinned last */}
-          <div className="shrink-0 space-y-0.5 border-t border-steel-200/80 bg-white/70 px-2 py-3 backdrop-blur-sm">
+          <div className="shrink-0 space-y-0.5 border-t border-white/10 bg-black/10 px-2 py-3 backdrop-blur-sm">
             {showReports && (
               <NavLink
                 to={activeModule!.reportsPath!}
@@ -457,8 +459,8 @@ export function AppLayout() {
                   cn(
                     'flex items-center gap-2.5 rounded-md px-3 py-2.5 text-sm no-underline transition',
                     isActive
-                      ? 'bg-[var(--app-sidebar)] font-medium text-white'
-                      : 'text-steel-800 hover:bg-white',
+                      ? 'bg-white font-medium text-[var(--app-sidebar)]'
+                      : 'text-white/85 hover:bg-white/10 hover:text-white',
                   )
                 }
               >
@@ -474,8 +476,8 @@ export function AppLayout() {
                   cn(
                     'flex items-center gap-2.5 rounded-md px-3 py-2.5 text-sm no-underline transition',
                     isActive
-                      ? 'bg-[var(--app-sidebar)] font-medium text-white'
-                      : 'text-steel-800 hover:bg-white',
+                      ? 'bg-white font-medium text-[var(--app-sidebar)]'
+                      : 'text-white/85 hover:bg-white/10 hover:text-white',
                   )
                 }
               >

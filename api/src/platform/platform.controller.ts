@@ -1,13 +1,19 @@
 import {
+  BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
   Post,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import * as bcrypt from 'bcryptjs';
+import { memoryStorage } from 'multer';
 import type { RequestUser } from '../auth/auth.types';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
@@ -15,11 +21,16 @@ import {
   PermissionsMode,
   RequirePermissions,
 } from '../common/decorators/permissions.decorator';
+import { SystemService } from '../system/system.service';
 import { PlatformService } from './platform.service';
+import type { BrandingPatch, LogoSlot } from '../system/system.service';
 
 @Controller()
 export class PlatformController {
-  constructor(private readonly platform: PlatformService) {}
+  constructor(
+    private readonly platform: PlatformService,
+    private readonly system: SystemService,
+  ) {}
 
   @Public()
   @Get('health')
@@ -29,10 +40,235 @@ export class PlatformController {
 
   @Get('platform/overview')
   @RequirePermissions('platform:admin')
-  overview(@CurrentUser() user: RequestUser) {
-    return this.platform.overview(user);
+  overview() {
+    return this.platform.commercialOverview();
   }
 
+  // ----- Owners (paying workshop customers) -----
+  @Get('platform/owners')
+  @RequirePermissions('platform:admin')
+  owners() {
+    return this.platform.listOwners();
+  }
+
+  @Get('platform/owners/:id')
+  @RequirePermissions('platform:admin')
+  owner(@Param('id') id: string) {
+    return this.platform.getOwner(id);
+  }
+
+  @Post('platform/owners')
+  @RequirePermissions('platform:admin')
+  createOwner(
+    @Body()
+    body: {
+      companyName: string;
+      ownerName: string;
+      ownerEmail: string;
+      ownerPassword: string;
+      ownerPhone?: string;
+      planCode?: string;
+      currency?: string;
+      language?: string;
+      timezone?: string;
+      subscriptionEndsAt?: string;
+      notes?: string;
+    },
+  ) {
+    return this.platform.createOwner(body);
+  }
+
+  @Patch('platform/owners/:id')
+  @RequirePermissions('platform:admin')
+  updateOwner(@Param('id') id: string, @Body() body: Record<string, unknown>) {
+    return this.platform.updateOwner(id, body as never);
+  }
+
+  @Post('platform/owners/:id/subscription')
+  @RequirePermissions('platform:admin')
+  changeSubscription(
+    @CurrentUser() user: RequestUser,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      action: 'renew' | 'upgrade' | 'downgrade' | 'suspend' | 'reactivate';
+      planCode?: string;
+      endsAt?: string;
+      months?: number;
+      amount?: number;
+      note?: string;
+    },
+  ) {
+    return this.platform.changeSubscription(id, body.action, {
+      ...body,
+      actorId: user.id,
+    });
+  }
+
+  @Get('platform/owners/:id/subscriptions')
+  @RequirePermissions('platform:admin')
+  subscriptionHistory(@Param('id') id: string) {
+    return this.platform.listSubscriptionHistory(id);
+  }
+
+  // ----- Whitelabel branding per owner -----
+  @Get('platform/owners/:id/branding')
+  @RequirePermissions('platform:admin')
+  ownerBranding(@Param('id') id: string) {
+    return this.system.getSettingsForTenant(id);
+  }
+
+  @Patch('platform/owners/:id/branding')
+  @RequirePermissions('platform:admin')
+  updateOwnerBranding(
+    @Param('id') id: string,
+    @Body() body: BrandingPatch,
+  ) {
+    return this.system.updateSettingsForTenant(id, body);
+  }
+
+  @Post('platform/owners/:id/branding/logo')
+  @RequirePermissions('platform:admin')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+    }),
+  )
+  uploadOwnerLogo(
+    @Param('id') id: string,
+    @Query('slot') slot: string,
+    @UploadedFile() file: Parameters<SystemService['uploadLogoForTenant']>[2],
+  ) {
+    if (!file) throw new BadRequestException('file is required');
+    return this.system.uploadLogoForTenant(id, this.logoSlot(slot), file);
+  }
+
+  @Delete('platform/owners/:id/branding/logo')
+  @RequirePermissions('platform:admin')
+  clearOwnerLogo(@Param('id') id: string, @Query('slot') slot: string) {
+    return this.system.clearLogoForTenant(id, this.logoSlot(slot));
+  }
+
+  // ----- Seller (platform) branding -----
+  @Get('platform/branding')
+  @RequirePermissions('platform:admin')
+  platformBranding(@CurrentUser() user: RequestUser) {
+    return this.system.getSettingsForTenant(user.tenantId);
+  }
+
+  @Patch('platform/branding')
+  @RequirePermissions('platform:admin')
+  updatePlatformBranding(
+    @CurrentUser() user: RequestUser,
+    @Body() body: BrandingPatch,
+  ) {
+    return this.system.updateSettingsForTenant(user.tenantId, body);
+  }
+
+  @Post('platform/branding/logo')
+  @RequirePermissions('platform:admin')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+    }),
+  )
+  uploadPlatformLogo(
+    @CurrentUser() user: RequestUser,
+    @Query('slot') slot: string,
+    @UploadedFile() file: Parameters<SystemService['uploadLogoForTenant']>[2],
+  ) {
+    if (!file) throw new BadRequestException('file is required');
+    return this.system.uploadLogoForTenant(
+      user.tenantId,
+      this.logoSlot(slot),
+      file,
+    );
+  }
+
+  @Delete('platform/branding/logo')
+  @RequirePermissions('platform:admin')
+  clearPlatformLogo(
+    @CurrentUser() user: RequestUser,
+    @Query('slot') slot: string,
+  ) {
+    return this.system.clearLogoForTenant(user.tenantId, this.logoSlot(slot));
+  }
+
+  private logoSlot(slot: string): LogoSlot {
+    return slot === 'login' ||
+      slot === 'sidebar' ||
+      slot === 'both' ||
+      slot === 'favicon' ||
+      slot === 'hero'
+      ? slot
+      : 'both';
+  }
+
+  // ----- Workshops across all owners -----
+  @Get('platform/workshops')
+  @RequirePermissions('platform:admin')
+  allWorkshops(@Query('tenantId') tenantId?: string) {
+    return this.platform.listAllWorkshops(tenantId);
+  }
+
+  @Post('platform/workshops')
+  @RequirePermissions('platform:admin')
+  createWorkshop(
+    @Body()
+    body: {
+      tenantId: string;
+      name: string;
+      code?: string;
+      address?: string;
+      city?: string;
+      phone?: string;
+      bayCount?: number;
+    },
+  ) {
+    return this.platform.createWorkshop(body.tenantId, body);
+  }
+
+  @Patch('platform/workshops/:id')
+  @RequirePermissions('platform:admin')
+  updateWorkshop(@Param('id') id: string, @Body() body: Record<string, unknown>) {
+    return this.platform.updateWorkshop(id, body as never);
+  }
+
+  // ----- Platform (seller) users -----
+  @Get('platform/users')
+  @RequirePermissions('platform:admin')
+  platformUsers() {
+    return this.platform.listPlatformUsers();
+  }
+
+  @Post('platform/users')
+  @RequirePermissions('platform:admin')
+  createPlatformUser(
+    @Body() body: { email: string; name: string; password: string },
+  ) {
+    return this.platform.createPlatformUser(body);
+  }
+
+  @Patch('platform/users/:id')
+  @RequirePermissions('platform:admin')
+  updatePlatformUser(
+    @CurrentUser() user: RequestUser,
+    @Param('id') id: string,
+    @Body()
+    body: { name?: string; email?: string; password?: string; isActive?: boolean },
+  ) {
+    return this.platform.updatePlatformUser(id, body, user.id);
+  }
+
+  @Get('platform/audit')
+  @RequirePermissions('platform:admin')
+  platformAudit(@Query('limit') limit?: string) {
+    return this.platform.listPlatformAudit(limit ? Number(limit) : 100);
+  }
+
+  // ----- Legacy aliases (kept for older clients) -----
   @Get('platform/tenants')
   @RequirePermissions('platform:admin')
   tenants() {
@@ -68,7 +304,8 @@ export class PlatformController {
   }
 
   @Get('platform/branches')
-  @RequirePermissions('platform:admin')
+  @RequirePermissions('users:read', 'platform:admin')
+  @PermissionsMode('any')
   branches(@CurrentUser() user: RequestUser) {
     return this.platform.listBranches(user.tenantId);
   }

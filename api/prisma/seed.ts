@@ -127,14 +127,52 @@ async function main() {
 
   const passwordHash = await bcrypt.hash('password', 10);
 
+  // ----- Platform Seller tenant (Super Panel only) -----
+  const platformTenant = await prisma.tenant.create({
+    data: {
+      name: 'GarageOne Platform',
+      companyName: 'GarageOne',
+      ownerName: 'GarageOne Platform',
+      ownerEmail: 'superadmin@gmail.com',
+      status: 'active',
+      planCode: 'enterprise',
+      isPlatform: true,
+      currency: 'SAR',
+      language: 'en',
+      timezone: 'Asia/Riyadh',
+      subscriptionStartedAt: new Date(),
+      subscriptionEndsAt: new Date('2099-12-31'),
+      maxUsers: 50,
+      maxVehicles: 0,
+      maxLocations: 0,
+    },
+  });
+  const platformBranch = await prisma.branch.create({
+    data: {
+      name: 'Platform HQ',
+      tenantId: platformTenant.id,
+      code: 'HQ',
+      city: '',
+      bayCount: 0,
+    },
+  });
+
+  // ----- Workshop Owner tenant (paying customer) -----
   const tenant = await prisma.tenant.create({
     data: {
       name: 'GarageOne Demo',
+      companyName: 'GarageOne Demo',
+      ownerName: 'Ahmed Al-Rashid',
+      ownerEmail: 'owner@garageone.com',
+      ownerPhone: '0551234567',
+      status: 'active',
       planCode: 'professional',
       demoMode: true,
       currency: 'SAR',
       language: 'en',
       timezone: 'Asia/Riyadh',
+      subscriptionStartedAt: new Date(),
+      subscriptionEndsAt: new Date('2027-12-31'),
       maxUsers: 50,
       maxVehicles: 2000,
       maxLocations: 5,
@@ -189,13 +227,45 @@ async function main() {
     },
   });
 
+  await prisma.tenantSettings.create({
+    data: { tenantId: platformTenant.id },
+  });
+  await prisma.systemConfig.create({
+    data: {
+      tenantId: platformTenant.id,
+      appName: 'GarageOne',
+      tagline: 'Workshop Management SaaS',
+      primaryColor: '#3075D4',
+      supportEmail: 'support@garageone.local',
+      mailFromName: 'GarageOne',
+      timezone: 'Asia/Riyadh',
+      currency: 'SAR',
+      defaultLanguage: 'en',
+    },
+  });
+  await prisma.subscriptionEvent.create({
+    data: {
+      tenantId: tenant.id,
+      action: 'created',
+      planCode: tenant.planCode,
+      startsAt: tenant.subscriptionStartedAt,
+      endsAt: tenant.subscriptionEndsAt,
+      note: 'Demo owner seeded',
+    },
+  });
+
   // System roles are synced at runtime by RolesService; seed placeholders with empty
   // permissions so users can link roleId. Runtime ensureSystemRoles fills permissions.
   const roleDefs: Array<{ key: UserRole; name: string; description: string }> = [
     {
+      key: UserRole.PLATFORM_ADMIN,
+      name: 'Platform Admin',
+      description: 'GarageOne seller staff — Super Panel only',
+    },
+    {
       key: UserRole.SUPER_ADMIN,
-      name: 'Owner',
-      description: 'Multi-workshop owner — Authorized Branch Selection',
+      name: 'Workshop Owner',
+      description: 'Paying customer — all workshops in the owner account',
     },
     {
       key: UserRole.GARAGE_OWNER,
@@ -260,6 +330,8 @@ async function main() {
   ];
   const roleByKey: Partial<Record<UserRole, string>> = {};
   for (const def of roleDefs) {
+    // Platform Admin lives in the platform tenant, not the demo owner tenant.
+    if (def.key === UserRole.PLATFORM_ADMIN) continue;
     const row = await prisma.role.create({
       data: {
         tenantId: tenant.id,
@@ -274,15 +346,28 @@ async function main() {
     roleByKey[def.key] = row.id;
   }
 
+  // Platform seller role lives in the platform tenant only.
+  const platformAdminRole = await prisma.role.create({
+    data: {
+      tenantId: platformTenant.id,
+      key: UserRole.PLATFORM_ADMIN,
+      name: 'Platform Admin',
+      description: 'GarageOne seller staff — Super Panel only',
+      permissions: ['platform:admin'],
+      isSystem: true,
+      isActive: true,
+    },
+  });
+
   await prisma.user.create({
     data: {
       email: 'superadmin@gmail.com',
       passwordHash,
-      name: 'Owner Super Admin',
-      role: UserRole.SUPER_ADMIN,
-      roleId: roleByKey[UserRole.SUPER_ADMIN],
-      tenantId: tenant.id,
-      branchId: branch.id,
+      name: 'Platform Admin',
+      role: UserRole.PLATFORM_ADMIN,
+      roleId: platformAdminRole.id,
+      tenantId: platformTenant.id,
+      branchId: platformBranch.id,
     },
   });
 

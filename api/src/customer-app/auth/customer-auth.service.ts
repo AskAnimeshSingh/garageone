@@ -75,7 +75,11 @@ export class CustomerAuthService {
   async resolveScope(dto: ResolveTenantDto) {
     if (dto.branchCode?.trim()) {
       const branch = await this.prisma.branch.findFirst({
-        where: { code: dto.branchCode.trim(), isActive: true },
+        where: {
+          code: dto.branchCode.trim(),
+          isActive: true,
+          tenant: { isPlatform: false },
+        },
         include: { tenant: true },
       });
       if (!branch) throw new NotFoundException('Workshop code not found');
@@ -89,7 +93,11 @@ export class CustomerAuthService {
     }
     if (dto.branchId?.trim()) {
       const branch = await this.prisma.branch.findFirst({
-        where: { id: dto.branchId.trim(), isActive: true },
+        where: {
+          id: dto.branchId.trim(),
+          isActive: true,
+          tenant: { isPlatform: false },
+        },
         include: { tenant: true },
       });
       if (!branch) throw new NotFoundException('Workshop not found');
@@ -103,7 +111,7 @@ export class CustomerAuthService {
     }
     if (dto.tenantId?.trim()) {
       const tenant = await this.prisma.tenant.findFirst({
-        where: { id: dto.tenantId.trim() },
+        where: { id: dto.tenantId.trim(), isPlatform: false },
         include: { branches: { where: { isActive: true }, take: 1 } },
       });
       if (!tenant?.branches[0]) {
@@ -120,7 +128,7 @@ export class CustomerAuthService {
     }
     // Dev convenience: first active branch
     const branch = await this.prisma.branch.findFirst({
-      where: { isActive: true },
+      where: { isActive: true, tenant: { isPlatform: false } },
       include: { tenant: true },
       orderBy: { name: 'asc' },
     });

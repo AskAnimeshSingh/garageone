@@ -62,31 +62,15 @@ const OPERATIONS_CORE: Permission[] = [
 ]
 
 /**
- * System Super Admin = multi-branch owner.
- * CREATE only: workshops + workshop admins. VIEW: all workshop data (read-only).
+ * Platform Seller staff = Super Panel only. No workshop operations.
  * Must stay in sync with api/src/common/rbac/permissions.ts
  */
-const SUPER_ADMIN_PERMS: Permission[] = [
-  'dashboard:view',
-  'customers:read',
-  'vehicles:read',
-  'bookings:read',
-  'repair_orders:read',
-  'estimations:read',
-  'inspections:read',
-  'technicians:read',
-  'parts:read',
-  'suppliers:read',
-  'purchase_orders:read',
-  'accounting:read',
-  'hr:read',
-  'crm:read',
-  'users:read',
-  'users:write',
-  'settings:security',
-  'platform:admin',
-]
+const PLATFORM_ADMIN_PERMS: Permission[] = ['platform:admin']
 
+/**
+ * Workshop Owner (super_admin) = paying customer.
+ * Full workshop operations + multi-workshop switcher, no Super Panel.
+ */
 const WORKSHOP_ADMIN_PERMS: Permission[] = ALL.filter(
   (p) =>
     p !== 'platform:admin' &&
@@ -95,6 +79,8 @@ const WORKSHOP_ADMIN_PERMS: Permission[] = ALL.filter(
     p !== 'notifications:manage' &&
     p !== 'privacy:manage',
 )
+
+const SUPER_ADMIN_PERMS: Permission[] = [...WORKSHOP_ADMIN_PERMS]
 
 const RECEPTIONIST_PERMS: Permission[] = [
   'dashboard:view',
@@ -138,6 +124,7 @@ const PARTS_COUNTER_PERMS: Permission[] = [
 ]
 
 export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
+  platform_admin: PLATFORM_ADMIN_PERMS,
   super_admin: SUPER_ADMIN_PERMS,
   garage_owner: WORKSHOP_ADMIN_PERMS,
   service_advisor: OPERATIONS_CORE,

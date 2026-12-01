@@ -9,6 +9,7 @@ import * as bcrypt from 'bcryptjs';
 import { generateSecret, generateURI, verify } from 'otplib';
 import * as QRCode from 'qrcode';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertWorkshopAccess } from '../common/tenant-access';
 import { mapAuthUser } from './auth.mapper';
 import type { AuthUserResponse, JwtPayload } from './auth.types';
 import { LoginDto } from './dto/login.dto';
@@ -37,6 +38,9 @@ export class AuthService {
     const ok = await bcrypt.compare(dto.password, user.passwordHash);
     if (!ok) throw new UnauthorizedException('Invalid email or password');
 
+    // Workshop Panel access gate: subscription + workshop active.
+    assertWorkshopAccess(user.tenant, user.branch);
+
     if (user.twoFactorEnabled) {
       if (!dto.totp) throw new UnauthorizedException('2FA code required');
       if (!user.twoFactorSecret) {
@@ -56,8 +60,11 @@ export class AuthService {
       tenantId: user.tenantId,
     };
     const accessToken = await this.jwt.signAsync(payload);
-    const workshops = await this.listWorkshops(user.tenantId);
-    return { accessToken, user: mapAuthUser(user, workshops) };
+    const [workshops, planFeatures] = await Promise.all([
+      this.listWorkshops(user),
+      this.planFeatures(user.tenant.planCode),
+    ]);
+    return { accessToken, user: mapAuthUser(user, workshops, planFeatures) };
   }
 
   async setup2fa(userId: string) {
@@ -112,13 +119,30 @@ export class AuthService {
         roleAssignments: { include: { role: true } },
       },
     });
-    const workshops = await this.listWorkshops(user.tenantId);
-    return mapAuthUser(user, workshops);
+    assertWorkshopAccess(user.tenant, user.branch);
+    const [workshops, planFeatures] = await Promise.all([
+      this.listWorkshops(user),
+      this.planFeatures(user.tenant.planCode),
+    ]);
+    return mapAuthUser(user, workshops, planFeatures);
   }
 
-  private listWorkshops(tenantId: string) {
+  private async planFeatures(planCode: string) {
+    const plan = await this.prisma.subscriptionPlan.findUnique({
+      where: { code: planCode },
+      select: { features: true },
+    });
+    return plan?.features ?? [];
+  }
+
+  private listWorkshops(user: {
+    role: string;
+    tenantId: string;
+    branch: { id: string; name: string };
+  }) {
+    if (user.role === 'PLATFORM_ADMIN') return Promise.resolve([]);
     return this.prisma.branch.findMany({
-      where: { tenantId },
+      where: { tenantId: user.tenantId },
       select: { id: true, name: true, code: true, city: true },
       orderBy: { name: 'asc' },
     });
